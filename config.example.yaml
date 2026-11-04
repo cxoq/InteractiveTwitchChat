@@ -1,0 +1,115 @@
+# ============================================================================
+# InteractiveTwitchChat configuration
+# ----------------------------------------------------------------------------
+# 1. Copy this file:            cp config.example.yaml config.yaml
+# 2. Fill in the Twitch values (or put them in a .env file).
+# 3. Never commit config.yaml or .env — both are git-ignored.
+#
+# Any value can reference an environment variable with ${NAME} or
+# ${NAME:-default}. This works well with .env files.
+# ============================================================================
+
+twitch:
+  # Without the leading #
+  channel: "your_channel"
+
+  # A separate bot account is recommended (but your own account also works).
+  # The token's user must match bot_username.
+  bot_username: "your_bot"
+
+  # Chat + moderation token. Generate at https://twitchtokengenerator.com/
+  # (bot chat token) or via the Twitch CLI. "oauth:" prefix is optional.
+  # Required scopes for moderation features:
+  #   moderator:manage:banned_users
+  #   moderator:manage:chat_messages
+  #   moderator:manage:announcements
+  #   moderator:manage:shoutouts
+  oauth_token: "${TWITCH_OAUTH_TOKEN}"
+
+  # Create an app at https://dev.twitch.tv/console/apps and copy these.
+  # Needed for bans/timeouts/announcements/shoutouts. Chat works without them.
+  client_id: "${TWITCH_CLIENT_ID}"
+  client_secret: "${TWITCH_CLIENT_SECRET}"
+
+  # Usually detected automatically from the token. Optional.
+  bot_user_id: ""
+
+# ----------------------------------------------------------------------------
+# OBS Studio (28+) — Tools -> WebSocket Server Settings -> Enable
+# ----------------------------------------------------------------------------
+obs:
+  enabled: true
+  host: "127.0.0.1"
+  port: 4455
+  password: "${OBS_PASSWORD:-}"
+  # Scene that contains the media source. Used when auto-creating it.
+  scene: "Main"
+  # An "Media Source" input used to play videos. It is created automatically
+  # if missing (set auto_create_sources: false to manage it yourself).
+  media_source: "ChatMedia"
+  # A Text (GDI+) source the bot can update, e.g. with the message counter.
+  text_source: "ChatText"
+  auto_create_sources: true
+
+# ----------------------------------------------------------------------------
+# Browser overlay (works without OBS)
+# ----------------------------------------------------------------------------
+overlay:
+  enabled: true
+  host: "127.0.0.1"      # keep on localhost unless you know what you're doing
+  port: 8765
+  # Folder with index.html + assets, relative to this config file.
+  assets_dir: "overlay_assets"
+  # Videos/images that `!play`, `!image` and play_media() can use.
+  media_dir: "media"
+  # Open the overlay in a browser when the bot starts (handy for testing).
+  open_browser: false
+  # Default overlay/media volume, 0.0 - 1.0.
+  volume: 1.0
+  # Optional token. When set, the browser-source URL includes ?token=... and
+  # external POSTs to /api/event must send it too. Leave empty for local use.
+  token: ""
+  # Optional public URL used in chat (e.g. https://overlay.example.com).
+  public_url: ""
+
+# ----------------------------------------------------------------------------
+# Media queue
+# ----------------------------------------------------------------------------
+media:
+  enabled: true
+  default_volume: 0.8
+  # How long to wait for OBS to report "playback ended" before moving on.
+  obs_timeout: 120
+  # Maximum waiting items; extra requests are dropped.
+  queue_size: 50
+
+# ----------------------------------------------------------------------------
+# Chat commands
+# ----------------------------------------------------------------------------
+commands:
+  enabled: true
+  prefix: "!"
+  # Extra users allowed to use admin commands (lowercase login names).
+  admin_users: []
+  # Treat Twitch moderators as admins for bot commands.
+  allow_mods: true
+
+# ----------------------------------------------------------------------------
+# Text-to-speech (uses the OS voice, no extra installs)
+# ----------------------------------------------------------------------------
+tts:
+  enabled: true
+  voice: ""       # e.g. "Microsoft David Desktop" on Windows; empty = default
+  rate: 0         # -10..10 (Windows SAPI rate scale)
+  max_chars: 500
+
+# ----------------------------------------------------------------------------
+# Logging
+# ----------------------------------------------------------------------------
+logging:
+  level: "INFO"         # DEBUG, INFO, WARNING, ERROR
+  file: "logs/bot.log"  # empty string disables the log file
+  color: true
+
+# Force dry-run for moderation calls (bans are logged, never sent).
+dry_run: false

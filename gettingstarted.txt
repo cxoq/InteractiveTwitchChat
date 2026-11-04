@@ -1,0 +1,863 @@
+================================================================================
+ INTERACTIVETWITCHCHAT - ABSOLUTE BEGINNER'S WALKTHROUGH
+================================================================================
+
+This file teaches the whole project in plain language. No prior Twitch-bot or
+OBS experience is assumed. Read it top to bottom the first time; later use it
+as a map.
+
+If you only remember one sentence, remember this:
+
+    A rule is WHEN something happens in chat, THEN do something.
+
+Everything else in this project is a library of ready-made "WHENs" and "THENs"
+that you can mix together.
+
+
+================================================================================
+ 1. THE 60-SECOND EXPLANATION
+================================================================================
+
+InteractiveTwitchChat is a Python program that:
+
+  1. Connects to your Twitch chat and reads messages in real time.
+  2. Looks at every message and asks your rules "does this message match you?"
+  3. When a rule matches, it runs an action.
+
+An action can do things like:
+
+  - send a chat message
+  - ban or time out a user
+  - play a video in OBS
+  - show an image, text or alert on a browser overlay
+  - switch an OBS scene or show/hide an OBS source
+  - speak text out loud (text-to-speech)
+  - start a raffle or a poll
+
+Example, in English:
+
+    WHEN the 1000th message arrives
+    THEN ban the person who sent it
+
+Example, in Python (this is already in rules.py):
+
+    bot.rules.nth(1000, ban_author(reason="Sent the 1000th message"))
+
+That is the entire idea. The rest of this file explains how to set it up and
+how to write your own versions.
+
+
+================================================================================
+ 2. WHAT EVERY FILE AND FOLDER IS FOR
+================================================================================
+
+Here is the "document map". You do not need to read every file today.
+
+  gettingstarted.txt   <-- you are here. Simple walkthrough.
+  README.md                Short front page: features, install, commands.
+  DOCUMENTATION.md         The full reference: every trigger, action, config
+                           option, event, overlay message, and recipe.
+  config.example.yaml      Template settings file. You copy this to
+                           config.yaml and edit it. Contains comments.
+  .env.example             Template for secrets (tokens/passwords).
+                           You copy it to .env.
+  config.yaml              YOUR settings. Created by you. Never share it.
+  .env                     YOUR secrets. Created by you. Never share it.
+  rules.py                 YOUR rules. This is the file you edit most.
+  run.py                   Starts the program.
+  requirements.txt         Python packages the program needs.
+  pyproject.toml           Packaging information (for advanced users).
+  LICENSE                  MIT license: you can use and modify this freely.
+
+  itc/                     The library itself. You normally do not edit it;
+                           you import from it.
+    bot.py                 The "brain" that connects everything.
+    triggers.py            All the "WHEN" building blocks.
+    actions.py             All the "THEN" building blocks.
+    rules.py               Glue: trigger + action = rule.
+    commands.py            Chat commands such as !raffle and !poll.
+    events.py              ChatMessage data + the internal event bus.
+    chat.py                Twitch chat connection.
+    twitch_api.py          Twitch moderation API (ban/timeout/announce).
+    obs.py                 OBS Studio control.
+    overlay.py             Local web server for the browser overlay.
+    media.py               Video/image/sound queue.
+    games.py               Raffles and polls.
+    tts.py                 Text-to-speech.
+    simulate.py            Fake chat for testing.
+    config.py              Reads config.yaml.
+    utils.py               Small helpers (IRC parsing, env variables).
+
+  overlay_assets/
+    index.html             The transparent overlay page for OBS/browser.
+    assets/                Put your overlay images/fonts here.
+
+  media/                   Put your videos, images and sounds here.
+                           (Git ignores these files; README is kept.)
+
+  examples/                Four complete example rules files you can run.
+  tests/                   Automated tests. No credentials needed.
+  .github/workflows/       GitHub Actions CI (runs the tests).
+  logs/                    Created automatically when the bot runs.
+
+Two documents do the heavy lifting:
+
+  - README.md          -> "I just want to install it and see the commands."
+  - DOCUMENTATION.md   -> "I want the exact name of every option/function."
+
+This file sits between them: "explain everything simply, in order."
+
+
+================================================================================
+ 3. INSTALL, STEP BY STEP
+================================================================================
+
+You need:
+  - Python 3.10 or newer (3.12/3.13 are the safest choices today).
+  - Optional: OBS Studio 28 or newer.
+
+Windows steps (open Command Prompt or PowerShell in the project folder):
+
+  cd C:\Users\erenb\Favorites\InteractiveTwitchChat
+
+  python -m venv .venv
+  .venv\Scripts\activate
+  python -m pip install --upgrade pip
+  python -m pip install -r requirements.txt
+
+macOS / Linux steps:
+
+  cd InteractiveTwitchChat
+  python3 -m venv .venv
+  source .venv/bin/activate
+  python -m pip install --upgrade pip
+  python -m pip install -r requirements.txt
+
+What just happened:
+  - "venv" creates a private Python folder for this project (.venv).
+  - requirements.txt installs three packages:
+        aiohttp       (network + overlay web server)
+        PyYAML        (reads config.yaml)
+        obsws-python  (talks to OBS)
+
+If "pip" is not recognised, always use:  python -m pip ...
+
+If PyYAML fails to build a wheel on a very new Python (for example 3.15),
+create the venv with a stable Python instead:
+
+  py -3.12 -m venv .venv
+
+You do NOT need Twitch or OBS to do the next step. Test with fake chat first.
+
+
+================================================================================
+ 4. FIRST RUN: FAKE CHAT (NO ACCOUNT NEEDED)
+================================================================================
+
+Copy the example settings:
+
+  Windows:  copy config.example.yaml config.yaml
+  macOS/Linux:  cp config.example.yaml config.yaml
+
+Now run the simulator:
+
+  python run.py --simulate 1000 --speed 0 --no-obs
+
+What you should see:
+  - 1000 fake chat messages scrolling in the console.
+  - Rules firing: every 10th message shows overlay text, every 25th updates
+    OBS text (skipped because OBS is off), "!dance" triggers an alert, etc.
+  - When message 1000 arrives, the demo rule announces it and "bans" the
+    author. Because simulation is dry-run, nobody is really banned.
+  - At the end the program exits by itself.
+
+Useful variations:
+
+  python run.py --simulate                  # 1000 messages, normal speed
+  python run.py --simulate 5000             # 5000 messages
+  python run.py --simulate --keep-alive     # stay running afterwards
+  python run.py --no-obs                    # normal chat, but ignore OBS
+  python run.py --open-overlay              # open overlay in a browser
+  python run.py --validate                  # check config.yaml only
+
+The simulator goes through the exact same code as real chat, so if a rule
+works there, it works live.
+
+
+================================================================================
+ 5. CONFIGURING TWITCH (GOING LIVE)
+================================================================================
+
+You need three things:
+
+  A) A Twitch account for the bot.
+  B) An OAuth token for that account (the chat password).
+  C) A Twitch application (Client ID + Client Secret) for moderation actions.
+
+5.1 Create the config and secret files
+
+  copy config.example.yaml config.yaml     (Windows)
+  copy .env.example .env                   (Windows)
+
+  cp config.example.yaml config.yaml       (macOS/Linux)
+  cp .env.example .env                     (macOS/Linux)
+
+5.2 Fill in .env
+
+  TWITCH_OAUTH_TOKEN=oauth:xxxxxxxxxxxxxxxxxxxx
+  TWITCH_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxx
+  TWITCH_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx
+  OBS_PASSWORD=your_obs_websocket_password
+
+Where to get them:
+
+  - OAuth token: https://twitchtokengenerator.com/ (choose "bot chat token")
+    or use the official Twitch CLI. The bot account's login must match
+    bot_username in config.yaml.
+  - Client ID / Client Secret: https://dev.twitch.tv/console/apps
+    Create an application, then copy the ID and secret.
+
+Scopes (permissions) the token should have:
+
+  chat:read
+  chat:edit
+  moderator:manage:banned_users
+  moderator:manage:chat_messages
+  moderator:manage:announcements
+  moderator:manage:shoutouts
+
+You only need the moderation scopes for bans/timeouts/announcements/shoutouts.
+Plain chat works with just chat:read and chat:edit.
+
+5.3 Fill in config.yaml
+
+At minimum:
+
+  twitch:
+    channel: "your_channel_name"     # no #
+    bot_username: "your_bot_login"
+    oauth_token: "${TWITCH_OAUTH_TOKEN}"
+    client_id: "${TWITCH_CLIENT_ID}"
+    client_secret: "${TWITCH_CLIENT_SECRET}"
+
+The ${...} syntax means "read this value from .env". You can also type secrets
+directly into config.yaml, but never commit that file.
+
+Important: if the bot account is not the broadcaster, make the bot account a
+MODERATOR in your channel. Otherwise moderation API calls will fail.
+
+5.4 Check and run
+
+  python run.py --validate     # verifies the config without connecting
+  python run.py                # go live
+
+Press Ctrl+C to stop.
+
+
+================================================================================
+ 6. CONFIGURING OBS
+================================================================================
+
+OBS is optional. Without it, the overlay still works.
+
+In OBS:
+  1. Tools -> WebSocket Server Settings.
+  2. Tick "Enable WebSocket server".
+  3. Note the port (default 4455) and set a password.
+  4. Put that same password in .env as OBS_PASSWORD.
+
+In config.yaml:
+
+  obs:
+    enabled: true
+    host: "127.0.0.1"
+    port: 4455
+    password: "${OBS_PASSWORD:-}"
+    scene: "Main"
+    media_source: "ChatMedia"
+    text_source: "ChatText"
+    auto_create_sources: true
+
+What the names mean:
+  - scene: the OBS scene used when the bot needs to create a media source.
+  - media_source: an OBS "Media Source" input the bot plays videos through.
+    With auto_create_sources: true, the bot creates it if it is missing.
+  - text_source: an OBS Text (GDI+) source the bot can update with
+    set_obs_text(). The bot does NOT create this one; add it in OBS yourself
+    if you want text updates.
+
+The safest first test:
+
+  python run.py --no-obs
+
+Then, once chat works, turn OBS on and watch the console for
+"Connected to OBS".
+
+
+================================================================================
+ 7. THE OVERLAY (VIDEOS/IMAGES/ALERTS ON STREAM)
+================================================================================
+
+The overlay is a transparent web page served by the bot at:
+
+  http://127.0.0.1:8765/
+
+Add it to OBS as a Browser Source:
+  Sources -> + -> Browser -> paste the URL.
+  Set the width/height to your canvas size (for example 1920x1080).
+
+You can also open that URL in a normal browser to preview it. Add "?demo=1"
+to get buttons for testing text, alerts, media and sounds:
+
+  http://127.0.0.1:8765/?demo=1
+
+The bot can show:
+  - videos and images (from the media/ folder or a URL)
+  - text captions at the top, centre or bottom
+  - big alert pop-ups
+  - sound effects
+
+If you want to hide the small connection badge, that is controlled inside
+overlay_assets/index.html; edit it if you like.
+
+Quick manual test without chat:
+
+  curl -X POST http://127.0.0.1:8765/api/event ^
+       -H "Content-Type: application/json" ^
+       -d "{\"type\":\"alert\",\"title\":\"TEST\",\"text\":\"Hello!\"}"
+
+(On macOS/Linux use one line and normal quotes.)
+
+
+================================================================================
+ 8. HOW RULES WORK
+================================================================================
+
+A rule has two halves:
+
+  TRIGGER  = WHEN it should fire.
+  ACTION   = WHAT it should do.
+
+You add rules in rules.py, inside setup(bot):
+
+  def setup(bot):
+      bot.rules.nth(1000, ban_author())
+
+"nth(1000, ...)" is a shortcut that means:
+  "use NthMessage(1000) as the trigger, and this action".
+
+The same rule written in full:
+
+  from itc.triggers import NthMessage
+  from itc.actions import ban_author
+
+  def setup(bot):
+      bot.rules.add(NthMessage(1000), ban_author())
+
+The short forms are:
+
+  bot.rules.nth(n, action)            fires once on message n
+  bot.rules.every_nth(n, action)      fires on n, 2n, 3n, ...
+  bot.rules.keyword("!dance", action) fires when chat contains !dance
+  bot.rules.random(0.02, action)      fires with 2% probability per message
+  bot.rules.on_message(action)        fires for every message
+
+The general form is:
+
+  bot.rules.add(trigger, action, name="my-rule", priority=0, stop=False)
+
+Rules are checked on every message, ordered by priority (higher first).
+"stop=True" means "do not let later rules see this message".
+
+Rules are loaded at startup. Restart the bot after editing rules.py.
+You can turn rules on/off live in chat with !enable and !disable.
+
+8.1 Placeholders
+
+Inside action text you can use:
+
+  {user}       author's lowercase login name
+  {name}       author's display name
+  {content}    the message text
+  {channel}    your channel name
+  {count}      the trigger's running count
+  {n}          the trigger's n (for example 1000)
+
+Example:
+
+  show_text("Message #{count} from {name}", duration=3)
+
+
+================================================================================
+ 9. BUILT-IN CHAT COMMANDS
+================================================================================
+
+These work immediately. "admin" means broadcaster, a configured admin, or
+(by default) a moderator.
+
+  !commands or !help            list commands
+  !ping                         is the bot alive?
+  !count                        messages seen + uptime
+  !vote <option>                vote in the active poll
+
+  !status                       bot/OBS/overlay status            (admin)
+  !raffle [secs] [keyword] [n]  start a raffle                    (admin)
+  !draw / !cancelraffle         draw or cancel the raffle         (admin)
+  !poll [secs] Q | A | B        start a poll                      (admin)
+  !endpoll                      end the poll                      (admin)
+  !play <file/url>              queue a video/audio               (admin)
+  !image <file/url> [secs]      show an image                     (admin)
+  !text <msg>                   text on the overlay               (admin)
+  !alert <msg>                  big alert                         (admin)
+  !tts <msg>                    speak out loud                    (admin)
+  !clear / !stopmedia           clear overlay / stop media        (admin)
+  !scene <name>                 switch OBS scene                  (admin)
+  !source <name> <on/off>       show/hide an OBS source           (admin)
+  !ban / !timeout / !unban      moderation                        (admin)
+  !announce <msg> / !so <user>  announcement / shoutout           (admin)
+  !rules / !enable / !disable   inspect/toggle rules              (admin)
+  !say <msg> / !reload          misc                              (admin)
+
+Change the prefix with commands.prefix in config.yaml.
+
+
+================================================================================
+ 10. YOUR FIRST THREE RULES
+================================================================================
+
+Open rules.py and add these inside setup(bot). Then restart the bot.
+
+10.1 Play a clip when someone types !dance
+
+  from itc.actions import play_media
+
+  bot.rules.keyword("!dance", play_media("dance.mp4"))
+
+Put dance.mp4 in the media/ folder. If OBS is connected it plays there;
+otherwise it plays on the overlay.
+
+10.2 Ban every 1000th message
+
+  from itc.actions import ban_author, sequence, send_chat
+
+  bot.rules.every_nth(
+      1000,
+      sequence(
+          send_chat("Message #{count} from {name}!"),
+          ban_author("Sent message #{count}"),
+      ),
+      name="ban-every-1000th",
+  )
+
+10.3 React to spam
+
+  from itc.actions import show_alert
+  from itc.triggers import BurstTrigger
+
+  bot.rules.add(
+      BurstTrigger(15, 5),                 # 15 messages within 5 seconds
+      show_alert("CHAT IS SPAMMING"),
+      name="spam-alert",
+  )
+
+Run the simulation again to see them work safely:
+
+  python run.py --simulate 3000 --speed 0 --no-obs
+
+
+================================================================================
+ 11. WRITING YOUR OWN ACTION
+================================================================================
+
+An action is just an async function that receives a context object (ctx).
+
+11.1 The easy way (function)
+
+  from itc.actions import callback
+
+  async def count_claps(ctx):
+      await ctx.bot.send(f"{ctx.display_name} clapped!")
+      await ctx.bot.overlay.show_alert("CLAP", duration=2)
+
+  bot.rules.keyword("!clap", callback(count_claps))
+
+Useful things on ctx:
+
+  ctx.bot             the bot (send, ban, overlay, obs, media, ...)
+  ctx.message         the ChatMessage
+  ctx.user            login name
+  ctx.display_name    display name
+  ctx.content         message text
+  ctx.trigger         the trigger object
+  ctx.render(text)    replace {user}, {name}, {content}, ...
+
+11.2 The reusable way (class)
+
+  from itc.actions import Action
+
+  class RollDice(Action):
+      name = "RollDice"
+
+      def __init__(self, sides=6):
+          self.sides = sides
+
+      async def run(self, ctx):
+          import random
+          value = random.randint(1, self.sides)
+          await ctx.bot.send(f"🎲 {ctx.display_name} rolled {value}")
+
+  bot.rules.keyword("!roll", RollDice(20))
+
+Anything you can write in Python can be an action: call another API, write a
+file, control a game, play a sound, and so on.
+
+
+================================================================================
+ 12. WRITING YOUR OWN TRIGGER
+================================================================================
+
+A trigger is an object with an async check(message) method that returns
+True or False. It may remember state.
+
+  from itc.triggers import Trigger
+
+  class CheeseTrigger(Trigger):
+      name = "CheeseTrigger"
+
+      async def check(self, message):
+          return "cheese" in message.content.lower()
+
+  bot.rules.add(CheeseTrigger(), show_text("CHEESE DETECTED"))
+
+You can also combine built-in triggers:
+
+  from itc.triggers import AllTrigger, KeywordTrigger, UserTrigger
+
+  # only when a VIP/mod types "gg"
+  bot.rules.add(
+      AllTrigger(KeywordTrigger("gg"), UserTrigger(["alice"], include_mods=True)),
+      show_alert("GG {name}"),
+  )
+
+If your trigger counts things or has a cooldown, also implement:
+
+  def reset(self):
+      # clear counters/timestamps
+      pass
+
+Bot restart creates everything fresh anyway; reset() matters if you reuse
+trigger objects manually.
+
+Full list with explanations: DOCUMENTATION.md, section 4.
+
+
+================================================================================
+ 13. WRITING YOUR OWN CHAT COMMAND
+================================================================================
+
+Use the @bot.command decorator. The function receives a CommandContext.
+
+  @bot.command("roll", usage="roll [sides]", help="Roll a die")
+  async def roll(ctx):
+      sides = int(ctx.args[0]) if ctx.args and ctx.args[0].isdigit() else 6
+      await ctx.reply(f"🎲 {ctx.display_name} rolled {sides}")
+
+What ctx gives you:
+
+  ctx.args        list of words after the command
+  ctx.raw_args    everything after the command name, as one string
+  ctx.message     the ChatMessage
+  ctx.user        login
+  ctx.display_name
+  await ctx.send(text)
+  await ctx.reply(text)     sends "@user text"
+
+Admin-only:
+
+  @bot.command("boom", admin=True)
+  async def boom(ctx):
+      await bot.overlay.show_alert("BOOM", duration=3)
+
+Admin means broadcaster, config commands.admin_users, or a mod when
+commands.allow_mods is true.
+
+Custom commands can be registered in rules.py or in any file loaded by it.
+If you use the same name as a built-in (!play, !ban...), YOURS wins, because
+rules load after the built-ins.
+
+
+================================================================================
+ 14. LISTENING TO EVENTS (REACTING TO THE BOT ITSELF)
+================================================================================
+
+Rules react to chat. Events let your code react to things the bot does.
+
+  bot.events.on("message", my_handler)
+
+The handler receives one argument:
+
+  async def my_handler(message):
+      print("new chat message:", message.user_login, message.content)
+
+  bot.events.on("message", my_handler)
+
+Common events:
+
+  "message"            a ChatMessage
+  "bot_message"        text the bot sent
+  "started" / "stopped"
+  "chat_connected" / "chat_disconnected"
+  "rule_fired"         (rule, message)
+  "command"            (command, message)
+  "media_queued" / "media_started" / "media_finished"
+  "raffle_started" / "raffle_entry" / "raffle_ended"
+  "poll_started" / "poll_vote" / "poll_ended"
+
+Examples:
+
+  # When a raffle ends, print how many people entered.
+  bot.events.on(
+      "raffle_ended",
+      lambda raffle: print("entries:", raffle.entry_count),
+  )
+
+  # React to your own event from elsewhere in the code.
+  bot.events.on("boss_defeated", lambda info: print("Winner:", info["user"]))
+  await bot.events.emit_async("boss_defeated", {"user": "alice"})
+
+Handlers may be normal functions or async functions. If a handler returns a
+coroutine (like bot.send(...)), the event bus runs it automatically.
+
+NOTE: emit() is fire-and-forget. emit_async() waits for all handlers.
+
+
+================================================================================
+ 15. CUSTOM OVERLAY EVENTS (YOUR OWN VISUALS)
+================================================================================
+
+The overlay is just a web page listening to messages from the bot. You can
+send your own messages too.
+
+15.1 Send an event from a rule/action
+
+  await ctx.bot.overlay.send(
+      "my_event",
+      text="Hello from a rule",
+      points=42,
+  )
+
+The stock overlay page ignores unknown event names on purpose. To display
+them, edit overlay_assets/index.html and add a case to its event handler:
+
+  // inside handleEvent(event), in the switch statement:
+  case "my_event":
+      showText({
+          text: event.text + " (" + event.points + " points)",
+          duration: 4,
+          position: "top",
+      });
+      break;
+
+Restart the bot (or press !reload for overlay pages) after editing the HTML.
+
+15.2 Built-in overlay messages you can reuse
+
+  overlay.show_text("hi", duration=4, position="top")
+  overlay.show_alert("BOOM", duration=3, title="ALERT")
+  overlay.show_image("/media/cat.png", duration=5)
+  overlay.play_sound("/media/boom.mp3", volume=0.8)
+  overlay.clear()
+
+15.3 Send an event from outside the bot (another program, Stream Deck...)
+
+  POST http://127.0.0.1:8765/api/event
+  Content-Type: application/json
+
+  {"type":"alert","title":"TEST","text":"External event"}
+
+If overlay.token is set in config.yaml, add ?token=YOUR_TOKEN or the header
+X-Overlay-Token.
+
+15.4 Full protocol
+
+Every event is JSON with a "type" key. The stock page understands:
+  media, text, alert, sound, volume, clear, reload, hello
+
+Details for each field: DOCUMENTATION.md, section 12.
+
+
+================================================================================
+ 16. USING ITC AS A LIBRARY (YOUR OWN SCRIPT)
+================================================================================
+
+You do not have to use run.py. You can import the bot into your own program.
+
+  import asyncio
+  from itc import Config, InteractiveBot
+  from itc.actions import ban_author
+  from itc.triggers import KeywordTrigger
+
+  async def main():
+      config = Config.load("config.yaml")
+      bot = InteractiveBot(config)
+
+      bot.rules.nth(1000, ban_author("1000th message"))
+      bot.rules.add(KeywordTrigger("!hello"),
+                    # any Action object works here
+                    # e.g. from itc.actions import send_chat
+                    send_chat("Hi {name}!"))
+
+      await bot.run()
+
+  asyncio.run(main())
+
+Useful bot helpers (all async unless noted):
+
+  await bot.send("text")
+  await bot.ban("user", reason="...", duration=600)
+  await bot.unban("user")
+  await bot.announce("text")
+  await bot.shoutout("user")
+  await bot.speak("text")
+  await bot.start_raffle(duration=120, keyword="!join", winners=1)
+  await bot.start_poll("Question?", ["A", "B"], duration=60)
+  await bot.media.enqueue("clip.mp4")
+  await bot.obs.set_scene("Main")
+  await bot.overlay.show_alert("hi")
+  bot.is_admin(message)          # normal function
+  bot.stats()                    # normal function, returns a dict
+  await bot.stop()
+
+You can also load a rules file from code:
+
+  await bot.load_rules("rules.py")
+
+The full method list is in DOCUMENTATION.md, section 6.
+
+
+================================================================================
+ 17. CONFIG QUICK REFERENCE
+================================================================================
+
+config.yaml has these top-level sections:
+
+  twitch     channel, bot_username, oauth_token, client_id, client_secret
+  obs        enabled, host, port, password, scene, media_source, text_source
+  overlay    enabled, host, port, assets_dir, media_dir, open_browser, token
+  media      default_volume, obs_timeout, queue_size, enabled
+  commands   enabled, prefix, admin_users, allow_mods
+  tts        enabled, voice, rate, max_chars
+  logging    level, file, color
+  dry_run    true = log moderation calls instead of sending them
+
+Every value can use ${ENV_VAR} or ${ENV_VAR:-default}. .env is loaded from the
+same folder as config.yaml.
+
+Most useful knobs for beginners:
+
+  dry_run: true            safe testing: bans are only logged
+  logging.level: "DEBUG"   verbose console output
+  overlay.open_browser: true
+  overlay.port: 8765       change if the port is taken
+  commands.prefix: "!"     use "?" or "$" if you prefer
+
+
+================================================================================
+ 18. TESTING AND SAFE PRACTICE
+================================================================================
+
+1. Always test rules with the simulator first:
+
+     python run.py --simulate 1000 --speed 0 --no-obs
+
+2. Keep dry_run: true while writing moderation rules. Turn it off only when
+   you are sure who/what the rule targets.
+
+3. Use a test channel (your own) before going live on a busy channel.
+
+4. Start the bot in a separate console and watch the log while you type in
+   chat. Set logging.level: "DEBUG" for detail.
+
+5. Run the automated tests after changing library code:
+
+     python -m unittest discover -s tests -v
+
+   They need no Twitch or OBS credentials.
+
+
+================================================================================
+ 19. TROUBLESHOOTING (THE SHORT LIST)
+================================================================================
+
+"Config file not found"
+    Copy config.example.yaml to config.yaml.
+    Or pass --config path\to\file.yaml.
+
+"Missing required config value(s)"
+    channel, bot_username or oauth_token is empty. Check .env and the ${...}
+    names in config.yaml.
+
+Chat connects but the bot never sends anything
+    The token must belong to bot_username and include chat:edit.
+    Tokens are account-specific; a token from another account fails.
+
+Bans/timeouts do nothing
+    Moderation needs client_id + client_secret and the moderation scopes.
+    The bot account must be a moderator (if it is not the broadcaster).
+    Check the console; dry_run: true only logs.
+
+Overlay is blank
+    Open http://127.0.0.1:8765/health. It should return JSON.
+    Check the log for "Overlay connected". In OBS, refresh the browser source
+    cache (right-click -> Refresh cache of current page).
+
+OBS actions do nothing
+    Enable Tools -> WebSocket Server Settings in OBS, match host/port/password,
+    and set obs.enabled: true. Install obsws-python if it is missing.
+
+Media does not appear
+    Files for the overlay must be inside the media/ folder. Check the log for
+    "Media file not found". OBS can play absolute paths, but the file must
+    exist.
+
+Port 8765 already in use
+    Change overlay.port in config.yaml, then update the OBS browser-source URL.
+
+Commands are ignored
+    Check commands.enabled and commands.prefix. Admin-only commands are
+    silently ignored for non-admins (by design).
+
+pip install fails building PyYAML
+    Use Python 3.12/3.13 for the venv:
+      py -3.12 -m venv .venv
+    Then activate it and install requirements again.
+
+
+================================================================================
+ 20. TINY GLOSSARY
+================================================================================
+
+Trigger       The "WHEN". An object that decides if a chat message matches.
+Action        The "THEN". An object with async run(ctx).
+Rule          Trigger + action, stored in bot.rules.
+Bot           The InteractiveBot object: your handle to everything.
+Event         A named notification ("message", "raffle_ended", ...).
+Handler       A function subscribed to an event.
+OAuth token   The password-like string that lets the bot act as your account.
+Scope         A permission attached to a token (chat, bans, announcements...).
+Helix         Twitch's REST API, used for moderation and announcements.
+OBS WebSocket The local connection the bot uses to control OBS.
+Overlay       A transparent browser page rendered on top of your stream.
+SSE           Server-Sent Events: how the overlay receives bot messages.
+Dry run       Log actions instead of performing them (safe testing).
+Simulation    Fake chat that runs through the real pipeline.
+
+One last mental model:
+
+    Twitch chat -> message -> rules and commands -> actions -> OBS/overlay/chat
+
+You now know the whole shape of the project. The next step is to open
+rules.py, change one number or one keyword, and restart. Then read
+DOCUMENTATION.md for the exact option names.
+
+Happy streaming.

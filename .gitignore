@@ -1,0 +1,37 @@
+# Secrets — never commit these
+config.yaml
+.env
+*.token
+
+# Logs
+logs/
+*.log
+
+# Media / assets people add locally
+media/*
+!media/README.md
+overlay_assets/assets/*
+!overlay_assets/assets/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tmp/
+.pip-cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

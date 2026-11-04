@@ -1,0 +1,6 @@
+# Core
+aiohttp>=3.9,<4
+PyYAML>=6.0
+
+# OBS Studio control (optional at runtime, but installed by default)
+obsws-python>=1.7

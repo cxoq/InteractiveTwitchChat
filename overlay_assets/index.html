@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InteractiveTwitchChat Overlay</title>
+<style>
+  :root {
+    --caption-bg: rgba(10, 12, 18, 0.78);
+    --accent: #a970ff;
+    --accent-2: #ff5c8a;
+    --text: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    user-select: none;
+  }
+  .layer { position: fixed; inset: 0; pointer-events: none; }
+
+  /* ---------------------------------------------------------- media */
+  .media-layer { z-index: 10; }
+  .media-wrap {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    animation: fadeIn .22s ease-out;
+  }
+  .media-wrap.pos-top { align-items: flex-start; padding-top: 6vh; }
+  .media-wrap.pos-bottom { align-items: flex-end; padding-bottom: 6vh; }
+  .media-wrap.pos-left { justify-content: flex-start; padding-left: 5vw; }
+  .media-wrap.pos-right { justify-content: flex-end; padding-right: 5vw; }
+  .media-wrap.pos-full { padding: 0; }
+  .media-wrap video, .media-wrap img, .media-wrap audio {
+    max-width: 100%; max-height: 100%;
+    object-fit: contain;
+    border-radius: 10px;
+    filter: drop-shadow(0 12px 40px rgba(0, 0, 0, .55));
+    transition: opacity .25s ease;
+  }
+  .media-wrap.pos-full video, .media-wrap.pos-full img {
+    width: 100%; height: 100%; object-fit: cover; border-radius: 0;
+  }
+  .media-wrap.leaving { opacity: 0; }
+  .media-wrap.leaving video, .media-wrap.leaving img { opacity: 0; }
+
+  /* ---------------------------------------------------------- text */
+  .text-layer {
+    z-index: 20;
+    display: grid;
+    grid-template-rows: 1fr 1fr 1fr;
+    padding: 6vh 4vw;
+    gap: 8px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .stack.top { justify-content: flex-start; }
+  .stack.center { justify-content: center; }
+  .stack.bottom { justify-content: flex-end; }
+  .caption {
+    max-width: min(85vw, 1100px);
+    padding: 12px 26px;
+    border-radius: 14px;
+    background: var(--caption-bg);
+    border: 1px solid rgba(255, 255, 255, .12);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    font-size: clamp(20px, 2.4vw, 40px);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, .5);
+    opacity: 0;
+    transform: translateY(12px) scale(.97);
+    transition: opacity .25s ease, transform .25s cubic-bezier(.2, .9, .3, 1.3);
+  }
+  .caption.show { opacity: 1; transform: translateY(0) scale(1); }
+  .caption.style-huge {
+    font-size: clamp(36px, 5vw, 80px);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border: 0;
+    color: #fff;
+  }
+  .caption.style-quiet {
+    font-size: clamp(16px, 1.6vw, 24px);
+    font-weight: 500;
+    background: rgba(10, 12, 18, .55);
+  }
+
+  /* --------------------------------------------------------- alerts */
+  .alert-layer {
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 4vw;
+  }
+  .alert {
+    min-width: min(60vw, 520px);
+    max-width: min(90vw, 900px);
+    padding: 22px 34px;
+    border-radius: 18px;
+    text-align: center;
+    background: linear-gradient(160deg, rgba(20, 16, 35, .96), rgba(10, 12, 18, .94));
+    border: 1px solid rgba(169, 112, 255, .55);
+    box-shadow: 0 0 0 1px rgba(255, 92, 138, .18), 0 24px 70px rgba(0, 0, 0, .6);
+    animation: popIn .35s cubic-bezier(.2, 1.2, .3, 1);
+    transition: opacity .3s ease, transform .3s ease;
+  }
+  .alert.leaving { opacity: 0; transform: translateY(-10px) scale(.97); }
+  .alert .alert-title {
+    font-size: clamp(13px, 1.2vw, 18px);
+    font-weight: 700;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .alert .alert-text {
+    font-size: clamp(24px, 2.8vw, 48px);
+    font-weight: 800;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+
+  /* --------------------------------------------------------- status */
+  .status {
+    position: fixed;
+    right: 14px; bottom: 12px;
+    z-index: 40;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    color: rgba(255, 255, 255, .8);
+    background: rgba(0, 0, 0, .55);
+    border-radius: 999px;
+    padding: 4px 10px 4px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: .75;
+    transition: opacity .3s;
+  }
+  .status .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #ff4d4d;
+    box-shadow: 0 0 8px rgba(255, 77, 77, .8);
+  }
+  .status.online .dot { background: #35d07f; box-shadow: 0 0 8px rgba(53, 208, 127, .8); }
+  .status.hidden { display: none; }
+
+  /* ----------------------------------------------------------- demo */
+  .demo {
+    position: fixed; left: 14px; top: 14px; z-index: 50;
+    width: 260px;
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(8, 10, 16, .9);
+    border: 1px solid rgba(255, 255, 255, .14);
+    font-size: 12px;
+    pointer-events: auto;
+    display: none;
+    backdrop-filter: blur(8px);
+  }
+  .demo.visible { display: block; }
+  .demo h1 { font-size: 13px; margin: 0 0 10px; color: var(--accent); }
+  .demo p { margin: 0 0 10px; opacity: .7; line-height: 1.4; }
+  .demo .row { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .demo button, .demo input {
+    font: inherit;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(255, 255, 255, .08);
+    color: #fff;
+    padding: 6px 9px;
+    cursor: pointer;
+  }
+  .demo button:hover { background: rgba(169, 112, 255, .3); }
+  .demo input { width: 100%; cursor: text; margin-bottom: 6px; }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popIn {
+    0% { opacity: 0; transform: scale(.85) translateY(14px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div id="media-layer" class="layer media-layer"></div>
+
+  <div id="text-layer" class="layer text-layer">
+    <div class="stack top" id="stack-top"></div>
+    <div class="stack center" id="stack-center"></div>
+    <div class="stack bottom" id="stack-bottom"></div>
+  </div>
+
+  <div id="alert-layer" class="layer alert-layer"></div>
+  <div id="sound-layer"></div>
+
+  <div id="status" class="status hidden" title="Overlay connection">
+    <span class="dot"></span><span id="status-text">connecting</span>
+  </div>
+
+  <div id="demo" class="demo">
+    <h1>Overlay preview</h1>
+    <p>Buttons below only appear with <code>?demo=1</code>. In OBS, use the plain URL.</p>
+    <div class="row">
+      <button data-demo="text">Text</button>
+      <button data-demo="alert">Alert</button>
+      <button data-demo="clear">Clear</button>
+    </div>
+    <input id="demo-url" placeholder="Media URL or /media/file.mp4">
+    <div class="row">
+      <button data-demo="media">Play media</button>
+      <button data-demo="audio">Unmute</button>
+    </div>
+    <div class="row">
+      <button data-demo="sse">Test server event</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  const params = new URLSearchParams(location.search);
+  const token = params.get("token") || "";
+  const tokenQuery = token ? "?token=" + encodeURIComponent(token) : "";
+  const isDemo = params.get("demo") === "1";
+
+  const mediaLayer = document.getElementById("media-layer");
+  const alertLayer = document.getElementById("alert-layer");
+  const soundLayer = document.getElementById("sound-layer");
+  const statusEl = document.getElementById("status");
+  const statusText = document.getElementById("status-text");
+  const stacks = {
+    top: document.getElementById("stack-top"),
+    center: document.getElementById("stack-center"),
+    bottom: document.getElementById("stack-bottom"),
+  };
+
+  let defaultVolume = 1;
+  let audioUnlocked = false;
+  let queue = [];
+  let playing = false;
+
+  // ------------------------------------------------------------ helpers
+  function clampVolume(value) {
+    const n = Number(value);
+    if (!isFinite(n)) return defaultVolume;
+    return Math.max(0, Math.min(1, n));
+  }
+
+  function setStatus(online, label) {
+    statusEl.classList.toggle("online", !!online);
+    statusEl.classList.remove("hidden");
+    statusText.textContent = label || (online ? "overlay live" : "reconnecting");
+    if (online) {
+      statusEl.classList.add("fading");
+      setTimeout(() => statusEl.classList.add("hidden"), 2500);
+    }
+  }
+
+  function removeAfterAnimation(node, animationMs) {
+    node.classList.add("leaving");
+    setTimeout(() => node.remove(), animationMs || 300);
+  }
+
+  // ------------------------------------------------------------ text
+  function showText(event) {
+    const position = ["top", "center", "bottom"].includes(event.position)
+      ? event.position : "bottom";
+    const node = document.createElement("div");
+    node.className = "caption style-" + (event.style || "caption");
+    node.textContent = event.text || "";
+    if (!node.textContent) return;
+    stacks[position].appendChild(node);
+    requestAnimationFrame(() => node.classList.add("show"));
+    const duration = Math.max(0.5, Number(event.duration) || 4) * 1000;
+    setTimeout(() => {
+      node.classList.remove("show");
+      setTimeout(() => node.remove(), 350);
+    }, duration);
+  }
+
+  // ------------------------------------------------------------ alert
+  function showAlert(event) {
+    const node = document.createElement("div");
+    node.className = "alert";
+
+    if (event.title) {
+      const title = document.createElement("div");
+      title.className = "alert-title";
+      title.textContent = String(event.title);
+      node.appendChild(title);
+    }
+    const text = document.createElement("div");
+    text.className = "alert-text";
+    text.textContent = event.text || "";
+    node.appendChild(text);
+
+    alertLayer.appendChild(node);
+    const duration = Math.max(0.5, Number(event.duration) || 3) * 1000;
+    setTimeout(() => removeAfterAnimation(node, 320), duration);
+  }
+
+  // ------------------------------------------------------------ media
+  function playMediaElement(event) {
+    return new Promise((resolve) => {
+      if (!event.url) return resolve();
+      const wrapper = document.createElement("div");
+      const position = ["top", "bottom", "left", "right", "full"].includes(event.position)
+        ? event.position : "center";
+      wrapper.className = "media-wrap pos-" + position;
+      mediaLayer.appendChild(wrapper);
+
+      const kind = event.kind || "video";
+      const duration = Number(event.duration) || 0;
+      let node;
+      let settled = false;
+      let safetyTimer = null;
+
+      function finish() {
+        if (settled) return;
+        settled = true;
+        if (safetyTimer) clearTimeout(safetyTimer);
+        removeAfterAnimation(wrapper, 300);
+        setTimeout(resolve, 180);
+      }
+
+      if (kind === "image") {
+        node = document.createElement("img");
+        node.src = event.url;
+        node.alt = event.title || "overlay image";
+        node.onerror = finish;
+        wrapper.appendChild(node);
+        const ms = duration > 0 ? duration * 1000 : 5000;
+        setTimeout(finish, ms);
+        return;
+      }
+
+      node = document.createElement(kind === "audio" ? "audio" : "video");
+      node.src = event.url;
+      node.volume = clampVolume(event.volume);
+      if (kind === "audio") node.style.display = "none";
+      else node.playsInline = true;
+
+      node.addEventListener("ended", finish);
+      node.addEventListener("error", finish);
+      wrapper.appendChild(node);
+
+      const playPromise = node.play && node.play();
+      if (playPromise && playPromise.catch) {
+        playPromise.catch(() => {
+          // Autoplay with sound can be blocked in normal browser tabs.
+          // OBS browser sources allow it; in a tab click "Unmute" first.
+          node.muted = true;
+          if (node.play) node.play().catch(finish);
+        });
+      }
+
+      if (duration > 0) {
+        setTimeout(finish, duration * 1000);
+      } else {
+        // Safety net in case "ended" never fires (corrupt file, stream, ...).
+        safetyTimer = setTimeout(finish, 10 * 60 * 1000);
+      }
+    });
+  }
+
+  async function drainQueue() {
+    if (playing) return;
+    playing = true;
+    while (queue.length) {
+      const event = queue.shift();
+      try {
+        await playMediaElement(event);
+      } catch (err) {
+        console.warn("overlay media failed", err);
+      }
+    }
+    playing = false;
+  }
+
+  function enqueueMedia(event) {
+    queue.push(event);
+    drainQueue();
+  }
+
+  function playSound(event) {
+    if (!event.url) return;
+    const audio = document.createElement("audio");
+    audio.src = event.url;
+    audio.volume = clampVolume(event.volume);
+    audio.autoplay = true;
+    audio.onended = () => audio.remove();
+    audio.onerror = () => audio.remove();
+    soundLayer.appendChild(audio);
+    const promise = audio.play && audio.play();
+    if (promise && promise.catch) promise.catch(() => audio.remove());
+  }
+
+  function clearAll() {
+    queue.length = 0;
+    mediaLayer.querySelectorAll(".media-wrap").forEach((n) => n.remove());
+    alertLayer.querySelectorAll(".alert").forEach((n) => n.remove());
+    Object.values(stacks).forEach((stack) => { stack.innerHTML = ""; });
+    soundLayer.querySelectorAll("audio").forEach((n) => { n.pause(); n.remove(); });
+  }
+
+  // ------------------------------------------------------------ events
+  function handleEvent(event) {
+    if (!event || typeof event !== "object") return;
+    switch (event.type) {
+      case "media":
+        enqueueMedia(event);
+        break;
+      case "text":
+        showText(event);
+        break;
+      case "alert":
+        showAlert(event);
+        break;
+      case "sound":
+        playSound(event);
+        break;
+      case "volume":
+        defaultVolume = clampVolume(event.volume);
+        break;
+      case "clear":
+        clearAll();
+        break;
+      case "reload":
+        location.reload();
+        break;
+      default:
+        // Unknown events are ignored on purpose, so newer bot versions
+        // can add events without breaking older overlays.
+        break;
+    }
+  }
+
+  function connect() {
+    const source = new EventSource("/events" + tokenQuery);
+
+    source.addEventListener("hello", (message) => {
+      try {
+        const data = JSON.parse(message.data);
+        if (data && data.volume !== undefined) defaultVolume = clampVolume(data.volume);
+      } catch (err) { /* ignore malformed hello */ }
+      setStatus(true, "overlay live");
+    });
+
+    source.onmessage = (message) => {
+      setStatus(true, "overlay live");
+      try {
+        handleEvent(JSON.parse(message.data));
+      } catch (err) {
+        console.warn("Bad overlay event", err);
+      }
+    };
+
+    source.onerror = () => setStatus(false, "reconnecting");
+    return source;
+  }
+
+  // ------------------------------------------------------------ demo
+  const demo = document.getElementById("demo");
+  if (isDemo) {
+    demo.classList.add("visible");
+    statusEl.classList.remove("hidden");
+    const demoUrl = document.getElementById("demo-url");
+    demoUrl.value = "/media/";
+    demo.addEventListener("click", async (click) => {
+      const action = click.target && click.target.dataset && click.target.dataset.demo;
+      if (!action) return;
+      if (action === "text") {
+        showText({ text: "Hello from the overlay!", duration: 4, position: "bottom" });
+      } else if (action === "alert") {
+        showAlert({ title: "Test alert", text: "Something happened!", duration: 4 });
+      } else if (action === "clear") {
+        clearAll();
+      } else if (action === "media") {
+        enqueueMedia({ url: demoUrl.value, kind: "video", volume: 1, position: "center" });
+      } else if (action === "audio") {
+        audioUnlocked = true;
+        defaultVolume = 1;
+        statusText.textContent = "audio enabled";
+      } else if (action === "sse") {
+        try {
+          await fetch("/api/event" + tokenQuery, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "alert", title: "Server", text: "API event works!", duration: 4 }),
+          });
+        } catch (err) {
+          showAlert({ title: "Error", text: "Could not reach /api/event", duration: 4 });
+        }
+      }
+    });
+  }
+
+  connect();
+})();
+</script>
+</body>
+</html>

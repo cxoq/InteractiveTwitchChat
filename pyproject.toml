@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interactive-twitch-chat"
+version = "1.0.0"
+description = "Make Twitch chat drive your stream: rules, OBS control, overlays, media queues, raffles and polls."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "InteractiveTwitchChat contributors" }]
+keywords = ["twitch", "chatbot", "obs", "streaming", "overlay", "dougdoug"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Topic :: Multimedia :: Video",
+]
+dependencies = [
+  "aiohttp>=3.9,<4",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+obs = ["obsws-python>=1.7"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+interactive-twitch-chat = "run:main"
+
+[tool.setuptools]
+packages = ["itc"]
+py-modules = ["run"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
