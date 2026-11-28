@@ -337,7 +337,9 @@ Yapıldı:
 **Doğrulama (bu tur):**
 - `.venv/Scripts/python.exe -m unittest discover -s tests -q` → **66 test geçti**
   (yeni `test_studio_presets.py` dahil).
-- `node --check` → `app.js`, `i18n.js` temiz.
+- `node --check` → `app.js`, `i18n.js`, `blocks.js`, `docs/docs.js` temiz.
+- Değişiklikler `d1443d5` olarak `main`'e commit'lendi ve GitHub'a push edildi;
+  `dist/` (exe) **yeniden derlenmedi** — paket istenirse `build_exe.bat`.
 - Headless sunucu smoke (`--no-window --no-browser --port 8799`):
   `/health` 200; `/api/state` → 2 kural, `rulesEnabled`; `/api/presets` → 9;
   `POST /api/rules/enabled {false}` → `rulesEnabled:false` ve `ui.json`'a yazıldı;
