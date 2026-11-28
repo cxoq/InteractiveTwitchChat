@@ -1,0 +1,961 @@
+"""Long-lived Studio service: bot lifecycle, logging, program compilation."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import logging.handlers
+import os
+import subprocess
+import sys
+import time
+import webbrowser
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import quote
+
+from .. import __version__
+from ..bot import InteractiveBot
+from ..config import Config, ConfigError
+from ..dicts import DictStore
+from ..events import ChatMessage
+from ..media import guess_kind
+from ..simulate import ChatSimulator
+from . import VERSION
+from .compiler import CompiledProgram, compile_program
+from .config_store import (
+    config_to_dict,
+    has_program,
+    load_code,
+    load_config,
+    load_program,
+    load_ui,
+    save_code,
+    save_config,
+    save_program,
+    save_ui,
+)
+from .defaults import empty_workspace, starter_workspace
+from .dsl import EXAMPLES, STARTER_CODE, compile_dsl
+from .paths import overlay_assets_dir
+from .presets import presets_payload
+
+log = logging.getLogger(__name__)
+
+MAX_LOG_LINES = 800
+MAX_EVENT_FEED = 200
+
+
+@dataclass
+class BotSession:
+    bot: InteractiveBot
+    task: asyncio.Task[Any]
+    mode: str
+    config: Config
+    simulator: ChatSimulator | None = None
+    started_at: float = field(default_factory=time.time)
+    finished_at: float = 0.0
+    error: str = ""
+    sim_messages: int = 1000
+    sim_delay: float = 0.03
+
+    @property
+    def running(self) -> bool:
+        return not self.task.done()
+
+
+class StudioLogHandler(logging.Handler):
+    def __init__(self, runtime: "StudioRuntime") -> None:
+        super().__init__(level=logging.INFO)
+        self.runtime = runtime
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            message = record.getMessage()
+        except Exception:
+            message = str(record.msg)
+        if len(message) > 4000:
+            message = message[:4000] + "..."
+        entry = {
+            "time": datetime.fromtimestamp(record.created).strftime("%H:%M:%S"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": message,
+        }
+        self.runtime.push_log_threadsafe(entry)
+
+
+class StudioRuntime:
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = Path(data_dir)
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.clients: set[asyncio.Queue[dict[str, Any]]] = set()
+        self.log_buffer: deque[dict[str, Any]] = deque(maxlen=MAX_LOG_LINES)
+        self.feed: deque[dict[str, Any]] = deque(maxlen=MAX_EVENT_FEED)
+        self.ui: dict[str, Any] = load_ui(self.data_dir)
+        self.config: Config = load_config(self.data_dir)
+        if not has_program(self.data_dir):
+            save_program(self.data_dir, starter_workspace())
+        # Dictionaries are shared by the preview bot, the live bot and the
+        # dashboard.  Writes are flushed by the state loop instead of on every
+        # chat message, which keeps busy channels cheap.
+        self.dict_store = DictStore(self.data_dir / "dicts.json", autosave=False)
+        self.rules_enabled = bool(self.ui.get("rulesEnabled", True))
+        self.disabled_rules: set[str] = {
+            str(name) for name in (self.ui.get("disabledRules") or [])
+        }
+        self.session: BotSession | None = None
+        self.preview_bot: InteractiveBot | None = None
+        self.program: CompiledProgram | None = None
+        self.program_issue_dicts: list[dict[str, Any]] = []
+        self.program_rule_count = 0
+        self.program_saved_at = 0.0
+        self.program_mode = "blocks"
+        self.code_saved_at = 0.0
+        self.last_error = ""
+        self.state_task: asyncio.Task[Any] | None = None
+        self._started_event = asyncio.Event()
+        self._log_handler: StudioLogHandler | None = None
+        self._file_handler: logging.Handler | None = None
+        self.on_quit: Callable[[], None] | None = None
+        self._shutting_down = False
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+    async def start(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        self._configure_logging()
+        # Compile once so the dashboard has rule info before the bot starts.
+        try:
+            program = load_program(self.data_dir)
+            self.program_mode = _program_mode(program)
+            self.program = self._compile_saved(program)
+            self._remember_program(self.program, program)
+        except Exception:
+            log.exception("Could not compile the saved program at startup")
+        log.info("Studio ready (version %s)", VERSION)
+
+    async def shutdown(self) -> None:
+        self._shutting_down = True
+        await self.stop_bot()
+        self.dict_store.flush()
+        if self.state_task:
+            self.state_task.cancel()
+            await asyncio.gather(self.state_task, return_exceptions=True)
+            self.state_task = None
+        for queue in list(self.clients):
+            try:
+                queue.put_nowait({"type": "bye"})
+            except asyncio.QueueFull:
+                pass
+        self.clients.clear()
+        if self._log_handler:
+            logging.getLogger().removeHandler(self._log_handler)
+            self._log_handler = None
+        if self._file_handler:
+            logging.getLogger().removeHandler(self._file_handler)
+            self._file_handler.close()
+            self._file_handler = None
+        log.info("Studio stopped")
+
+    def request_quit(self) -> None:
+        if self.on_quit:
+            try:
+                self.on_quit()
+            except Exception:
+                log.exception("Quit callback failed")
+
+    # ------------------------------------------------------------------
+    # Logging / events
+    # ------------------------------------------------------------------
+    def _configure_logging(self) -> None:
+        root = logging.getLogger()
+        root.setLevel(logging.INFO)
+        if self._log_handler is None:
+            self._log_handler = StudioLogHandler(self)
+            root.addHandler(self._log_handler)
+        log_file = self.data_dir / "logs" / "studio.log"
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            if self._file_handler is None:
+                self._file_handler = logging.handlers.RotatingFileHandler(
+                    log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8",
+                )
+                self._file_handler.setFormatter(logging.Formatter(
+                    "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+                ))
+                root.addHandler(self._file_handler)
+        except OSError:
+            log.exception("Could not open the Studio log file")
+        if not getattr(sys, "frozen", False) and sys.stderr and sys.stderr.isatty():
+            has_console = any(
+                isinstance(h, logging.StreamHandler)
+                and not isinstance(h, logging.FileHandler)
+                for h in root.handlers
+            )
+            if not has_console:
+                console = logging.StreamHandler(sys.stderr)
+                console.setFormatter(logging.Formatter(
+                    "%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+                    datefmt="%H:%M:%S",
+                ))
+                root.addHandler(console)
+        logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+        logging.getLogger("asyncio").setLevel(logging.WARNING)
+
+    def push_log_threadsafe(self, entry: dict[str, Any]) -> None:
+        if self.loop is None or not self.loop.is_running():
+            self.log_buffer.append(entry)
+            return
+        try:
+            self.loop.call_soon_threadsafe(self._push_log, entry)
+        except RuntimeError:
+            pass
+
+    def _push_log(self, entry: dict[str, Any]) -> None:
+        self.log_buffer.append(entry)
+        self._broadcast("log", entry=entry)
+
+    def _broadcast(self, kind: str, **payload: Any) -> None:
+        if not self.clients:
+            return
+        message = {"type": kind, **payload}
+        dead = []
+        for queue in list(self.clients):
+            try:
+                queue.put_nowait(message)
+            except asyncio.QueueFull:
+                dead.append(queue)
+        for queue in dead:
+            self.clients.discard(queue)
+
+    def _feed(self, kind: str, **payload: Any) -> None:
+        entry = {"type": kind, "time": datetime.now().strftime("%H:%M:%S"), **payload}
+        self.feed.append(entry)
+        self._broadcast("feed", entry=entry)
+
+    def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=500)
+        self.clients.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[dict[str, Any]]) -> None:
+        self.clients.discard(queue)
+
+    # ------------------------------------------------------------------
+    # State
+    # ------------------------------------------------------------------
+    def state(self) -> dict[str, Any]:
+        session = self.session
+        running = bool(session and session.running)
+        bot = session.bot if session else None
+        cfg = session.config if session else self.config
+        chat_connected = bool(bot and bot.chat and bot.chat.connected)
+        stats = bot.stats() if bot else {}
+        return {
+            "app": {
+                "name": "InteractiveTwitchChat",
+                "version": __version__,
+                "studioVersion": VERSION,
+                "dataDir": str(self.data_dir),
+                "mediaDir": str(self.data_dir / "media"),
+                "overlayAssets": str(overlay_assets_dir()),
+                "frozen": bool(getattr(sys, "frozen", False)),
+            },
+            "ui": dict(self.ui),
+            "bot": {
+                "running": running,
+                "mode": session.mode if running else "",
+                "simulationRunning": bool(running and session and session.mode == "simulate"),
+                "chatConnected": chat_connected,
+                "chatName": (bot.chat.nickname if bot and bot.chat else ""),
+                "obsConnected": bool(bot and bot.obs.connected),
+                "overlayStarted": bool(bot and bot.overlay.started),
+                "overlayClients": int(stats.get("overlay_clients", 0)),
+                "messages": int(stats.get("messages", 0)),
+                "uptime": float(stats.get("uptime", 0)),
+                "rules": int(stats.get("rules", 0)),
+                "mediaQueue": int(stats.get("media_queue", 0)),
+                "raffleActive": bool(stats.get("raffle_active")),
+                "pollActive": bool(stats.get("poll_active")),
+                "error": session.error if session else "",
+                "startedAt": session.started_at if session else 0,
+            },
+            "config": {
+                "channel": cfg.channel,
+                "botUsername": cfg.twitch.bot_username,
+                "hasToken": bool(cfg.twitch.oauth_token),
+                "hasHelix": cfg.twitch.has_helix,
+                "dryRun": cfg.dry_run,
+                "obsEnabled": cfg.obs.enabled,
+                "overlayEnabled": cfg.overlay.enabled,
+                "overlayUrl": cfg.overlay.base_url,
+                "obsUrl": cfg.obs.url,
+                "prefix": cfg.commands.prefix,
+                "ttsEnabled": cfg.tts.enabled,
+            },
+            "program": {
+                "ruleCount": self.program_rule_count,
+                "issues": self.program_issue_dicts,
+                "savedAt": self.program_saved_at,
+                "mode": self.program_mode,
+                "codeSavedAt": self.code_saved_at,
+                "hasCode": bool(self.code_saved_at),
+            },
+            "rules": self._rule_rows(),
+            "rulesEnabled": bool(self.rules_enabled),
+            "dicts": self.dict_store.summary(),
+            "features": {
+                "nativeWindow": bool(os.environ.get("ITC_NATIVE_WINDOW") == "1"),
+            },
+        }
+
+    def _rule_rows(self) -> list[dict[str, Any]]:
+        """Rules of the live bot, or of the saved program while stopped."""
+        session = self.session
+        if session is not None and session.running:
+            rules = session.bot.rules.rules
+        elif self.program is not None:
+            rules = self.program.rules
+        else:
+            rules = []
+        rows: list[dict[str, Any]] = []
+        for rule in rules:
+            metadata = getattr(rule, "metadata", {}) or {}
+            rows.append({
+                "name": getattr(rule, "name", ""),
+                "enabled": bool(getattr(rule, "enabled", True))
+                and getattr(rule, "name", "") not in self.disabled_rules,
+                "fires": int(getattr(rule, "fires", 0)),
+                "id": str(metadata.get("block_id", "")),
+                "line": int(metadata.get("line", 0) or 0),
+            })
+        return rows
+
+    def _apply_rule_preferences(self, rulebook: Any) -> None:
+        """Re-apply the dashboard's per-rule on/off choices after a reload."""
+        for rule in getattr(rulebook, "rules", []):
+            rule.enabled = rule.name not in self.disabled_rules
+
+    async def state_loop(self) -> None:
+        while not self._shutting_down:
+            await asyncio.sleep(2.0)
+            self.dict_store.flush()
+            self._broadcast("state", state=self.state())
+
+    # ------------------------------------------------------------------
+    # Bot lifecycle
+    # ------------------------------------------------------------------
+    async def start_bot(self, mode: str = "live", *, messages: int = 1000,
+                        delay: float = 0.03) -> dict[str, Any]:
+        if mode not in ("live", "simulate"):
+            return {"ok": False, "error": "Unknown mode."}
+        if self.session and self.session.running:
+            await self.stop_bot()
+
+        config = load_config(self.data_dir)
+        if mode == "live":
+            try:
+                config.twitch.validate()
+            except ConfigError as exc:
+                self.last_error = str(exc)
+                return {"ok": False, "error": str(exc), "code": "config"}
+        else:
+            config.dry_run = True
+
+        bot = self._new_bot(config)
+        bot.rules_enabled = self.rules_enabled
+        program = load_program(self.data_dir)
+        self.program_mode = _program_mode(program)
+        compiled = self._compile_saved(program, bot)
+        self._remember_program(compiled, program)
+        if compiled.has_errors:
+            bot.rules.replace([])
+            log.error("Program has %d error(s); starting the bot without rules.",
+                      len(compiled.errors))
+        else:
+            bot.rules.replace(compiled.rules)
+            self._apply_rule_preferences(bot.rules)
+            log.info("Loaded %d rule(s) from the %s program.",
+                     len(compiled.rules), self.program_mode)
+
+        self._attach_events(bot)
+        simulator = None
+        if mode == "simulate":
+            simulator = ChatSimulator(
+                bot, count=max(1, messages), delay=max(0.0, delay),
+                keep_alive=True,
+            )
+
+        self._started_event = asyncio.Event()
+        task = asyncio.create_task(self._run_bot(bot, simulator), name="studio-bot")
+        session = BotSession(
+            bot=bot, task=task, mode=mode, config=config, simulator=simulator,
+            sim_messages=max(1, messages), sim_delay=max(0.0, delay),
+        )
+        self.session = session
+        if self.state_task is None or self.state_task.done():
+            self.state_task = asyncio.create_task(self.state_loop(), name="studio-state")
+        self._broadcast("state", state=self.state())
+
+        wait_task = asyncio.create_task(self._started_event.wait())
+        try:
+            done, _ = await asyncio.wait(
+                {task, wait_task}, timeout=35.0,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            if not wait_task.done():
+                wait_task.cancel()
+                await asyncio.gather(wait_task, return_exceptions=True)
+
+        if task in done:
+            error = ""
+            try:
+                task.result()
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc) or exc.__class__.__name__
+            session.error = error or "Bot stopped during startup."
+            self.last_error = session.error
+            log.error("Bot failed to start: %s", session.error)
+            self._feed("error", text=session.error)
+            return {"ok": False, "error": session.error, "state": self.state()}
+
+        if not self._started_event.is_set():
+            log.warning("Bot startup is taking longer than expected; continuing.")
+
+        self._feed("notice", text="Simulation started" if mode == "simulate"
+                   else f"Connected to #{config.channel}")
+        return {"ok": True, "state": self.state()}
+
+    async def _run_bot(self, bot: InteractiveBot,
+                       simulator: ChatSimulator | None) -> None:
+        try:
+            await bot.run(simulator)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Bot stopped with an error")
+            if self.session:
+                self.session.error = str(exc) or exc.__class__.__name__
+            self.last_error = str(exc) or exc.__class__.__name__
+            self._feed("error", text=self.last_error)
+        finally:
+            if self.session:
+                self.session.finished_at = time.time()
+            self._broadcast("state", state=self.state())
+
+    async def stop_bot(self) -> dict[str, Any]:
+        session = self.session
+        if session is None:
+            return {"ok": True, "state": self.state()}
+        log.info("Stopping the bot...")
+        try:
+            await session.bot.stop()
+        except Exception:
+            log.exception("Bot stop failed")
+        try:
+            await asyncio.wait_for(asyncio.shield(session.task), timeout=20)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            session.task.cancel()
+            await asyncio.gather(session.task, return_exceptions=True)
+        except Exception:
+            log.exception("Bot task ended with an error")
+        self.session = None
+        if self.state_task:
+            self.state_task.cancel()
+            await asyncio.gather(self.state_task, return_exceptions=True)
+            self.state_task = None
+        self._feed("notice", text="Bot stopped")
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "state": self.state()}
+
+    # ------------------------------------------------------------------
+    # Bot events -> UI
+    # ------------------------------------------------------------------
+    def _attach_events(self, bot: InteractiveBot) -> None:
+        events = bot.events
+
+        def on_started(_payload: Any) -> None:
+            self._started_event.set()
+
+        def on_message(message: ChatMessage) -> None:
+            self._feed(
+                "chat",
+                user=message.display_name or message.user_login,
+                login=message.user_login,
+                text=message.content,
+                color=message.color,
+                mod=message.is_mod,
+                broadcaster=message.is_broadcaster,
+                vip=message.is_vip,
+                subscriber=message.is_subscriber,
+                at=message.timestamp.isoformat(timespec="seconds"),
+            )
+
+        def on_bot_message(text: str) -> None:
+            self._feed("bot", text=str(text))
+
+        def on_rule_fired(payload: Any) -> None:
+            try:
+                rule, message = payload
+            except (TypeError, ValueError):
+                return
+            self._feed(
+                "rule",
+                name=getattr(rule, "name", ""),
+                user=getattr(message, "display_name", ""),
+                text=getattr(message, "content", ""),
+            )
+
+        def on_rule_error(rule: Any) -> None:
+            self._feed("error",
+                       text=f"Rule failed: {getattr(rule, 'name', 'rule')}")
+
+        def on_chat_connected(_payload: Any) -> None:
+            self._feed("notice", text="Twitch chat connected")
+            self._broadcast("state", state=self.state())
+
+        def on_chat_disconnected(_payload: Any) -> None:
+            self._feed("notice", text="Twitch chat disconnected; reconnecting")
+            self._broadcast("state", state=self.state())
+
+        def on_media(item: Any) -> None:
+            if isinstance(item, (list, tuple)):
+                item = item[0] if item else None
+            path = getattr(item, "path", "")
+            if path:
+                self._feed("media", text=f"{getattr(item, 'title', '') or path}")
+
+        events.on("started", on_started)
+        events.on("message", on_message)
+        events.on("bot_message", on_bot_message)
+        events.on("rule_fired", on_rule_fired)
+        events.on("rule_error", on_rule_error)
+        events.on("chat_connected", on_chat_connected)
+        events.on("chat_disconnected", on_chat_disconnected)
+        events.on("media_queued", on_media)
+        events.on("media_started", on_media)
+
+    # ------------------------------------------------------------------
+    # Program
+    # ------------------------------------------------------------------
+    def _new_bot(self, config: Config) -> InteractiveBot:
+        """Create a bot wired to the Studio's shared dictionaries."""
+        bot = InteractiveBot(config)
+        bot.vars = {}
+        bot.dicts = self.dict_store
+        return bot
+
+    def _compiler_bot(self) -> InteractiveBot:
+        session = self.session
+        if session is not None and session.running:
+            return session.bot
+        if self.preview_bot is None:
+            self.preview_bot = self._new_bot(self.config)
+        return self.preview_bot
+
+    def _compile(self, program: dict[str, Any]) -> CompiledProgram:
+        return compile_program(self._compiler_bot(), program)
+
+    def _compile_code(self, source: str,
+                      bot: InteractiveBot | None = None) -> CompiledProgram:
+        return compile_dsl(bot or self._compiler_bot(), source)
+
+    def _compile_saved(self, program: dict[str, Any],
+                       bot: InteractiveBot | None = None) -> CompiledProgram:
+        if _program_mode(program) == "dsl":
+            return self._compile_code(load_code(self.data_dir), bot)
+        return compile_program(bot or self._compiler_bot(), program)
+
+    def _remember_program(self, compiled: CompiledProgram,
+                          program: dict[str, Any]) -> None:
+        self.program_issue_dicts = [i.to_dict() for i in compiled.issues]
+        self.program_rule_count = len(compiled.rules)
+        try:
+            self.program_saved_at = os.path.getmtime(
+                self.data_dir / "program.json"
+            )
+        except OSError:
+            self.program_saved_at = time.time()
+        try:
+            self.code_saved_at = os.path.getmtime(self.data_dir / "code.itc")
+        except OSError:
+            self.code_saved_at = 0.0
+
+    def get_program(self) -> dict[str, Any]:
+        return load_program(self.data_dir)
+
+    async def save_program_workspace(self, workspace: dict[str, Any],
+                                     *, apply: bool = True) -> dict[str, Any]:
+        package = workspace if isinstance(workspace, dict) else {}
+        if "workspace" not in package and "blocks" in package:
+            package = {"workspace": package,
+                       "meta": {"format": "itc-studio", "version": 1}}
+        meta = dict(package.get("meta") or {})
+        meta.setdefault("format", "itc-studio")
+        meta.setdefault("version", 1)
+        meta["mode"] = "blocks"
+        package["meta"] = meta
+        try:
+            compiled = self._compile(package)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Compilation crashed")
+            return {"ok": False, "error": str(exc), "issues": [],
+                    "ruleCount": 0, "applied": False}
+
+        save_program(self.data_dir, package)
+        self.program_mode = "blocks"
+        self._remember_program(compiled, package)
+
+        applied = False
+        if apply and not compiled.has_errors:
+            session = self.session
+            if session is not None and session.running:
+                session.bot.rules.replace(compiled.rules)
+                self._apply_rule_preferences(session.bot.rules)
+                applied = True
+                log.info("Applied %d rule(s) to the running bot.",
+                         len(compiled.rules))
+            else:
+                applied = True
+        elif compiled.has_errors:
+            log.warning("Program saved with %d error(s); rules not applied.",
+                        len(compiled.errors))
+        self._broadcast("state", state=self.state())
+        result = compiled.to_dict()
+        result["ok"] = True
+        result["applied"] = applied
+        return result
+
+    def validate_program_workspace(self, workspace: dict[str, Any]) -> dict[str, Any]:
+        try:
+            compiled = self._compile(workspace)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Compilation crashed")
+            return {"ok": False, "error": str(exc), "issues": [],
+                    "ruleCount": 0}
+        return compiled.to_dict()
+
+    # ------------------------------------------------------------------
+    # Simple language ("code") editor
+    # ------------------------------------------------------------------
+    def get_code(self) -> dict[str, Any]:
+        source = load_code(self.data_dir)
+        return {
+            "ok": True,
+            "source": source,
+            "exists": bool(source),
+            "starter": STARTER_CODE,
+            "examples": EXAMPLES,
+            "mode": self.program_mode,
+        }
+
+    def validate_code_source(self, source: str) -> dict[str, Any]:
+        try:
+            compiled = self._compile_code(source)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Code compilation crashed")
+            return {"ok": False, "error": str(exc), "issues": [],
+                    "ruleCount": 0}
+        return compiled.to_dict()
+
+    async def save_code_source(self, source: str, *, apply: bool = True
+                               ) -> dict[str, Any]:
+        source = source if isinstance(source, str) else ""
+        try:
+            compiled = self._compile_code(source)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Code compilation crashed")
+            return {"ok": False, "error": str(exc), "issues": [],
+                    "ruleCount": 0, "applied": False}
+
+        save_code(self.data_dir, source)
+        program = load_program(self.data_dir)
+        meta = dict(program.get("meta") or {})
+        meta.setdefault("format", "itc-studio")
+        meta.setdefault("version", 1)
+        meta["mode"] = "dsl"
+        program["meta"] = meta
+        save_program(self.data_dir, program)
+        self.program_mode = "dsl"
+        self._remember_program(compiled, program)
+
+        applied = False
+        if apply and not compiled.has_errors:
+            session = self.session
+            if session is not None and session.running:
+                session.bot.rules.replace(compiled.rules)
+                self._apply_rule_preferences(session.bot.rules)
+                applied = True
+                log.info("Applied %d code rule(s) to the running bot.",
+                         len(compiled.rules))
+            else:
+                applied = True
+        elif compiled.has_errors:
+            log.warning("Code saved with %d error(s); rules not applied.",
+                        len(compiled.errors))
+        self._broadcast("state", state=self.state())
+        result = compiled.to_dict()
+        result["ok"] = True
+        result["applied"] = applied
+        result["mode"] = "dsl"
+        return result
+
+    async def use_blocks_mode(self) -> dict[str, Any]:
+        program = load_program(self.data_dir)
+        meta = dict(program.get("meta") or {})
+        meta["mode"] = "blocks"
+        program["meta"] = meta
+        save_program(self.data_dir, program)
+        self.program_mode = "blocks"
+        compiled = self._compile(program)
+        self._remember_program(compiled, program)
+        applied = False
+        if not compiled.has_errors:
+            session = self.session
+            if session is not None and session.running:
+                session.bot.rules.replace(compiled.rules)
+                self._apply_rule_preferences(session.bot.rules)
+            applied = True
+        self._broadcast("state", state=self.state())
+        result = compiled.to_dict()
+        result.update({"ok": True, "applied": applied, "mode": "blocks"})
+        return result
+
+    async def test_message(self, payload: dict[str, Any]) -> dict[str, Any]:
+        source = payload.get("source")
+        workspace = payload.get("workspace")
+        if isinstance(source, str):
+            compiled = self._compile_code(source)
+        else:
+            program = {"workspace": workspace} if isinstance(workspace, dict) else \
+                load_program(self.data_dir)
+            if isinstance(workspace, dict) and "workspace" in workspace:
+                program = workspace
+            compiled = self._compile(program)
+        content = str(payload.get("content", ""))
+        login = str(payload.get("user", "test_viewer") or "test_viewer").lower()
+        roles = set(payload.get("roles") or [])
+        message = ChatMessage(
+            channel=self.config.channel or "test",
+            user_login=login,
+            content=content,
+            display_name=payload.get("displayName") or login,
+            is_mod="moderator" in roles,
+            is_broadcaster="broadcaster" in roles,
+            is_vip="vip" in roles,
+            is_subscriber="subscriber" in roles,
+            message_id="studio-test",
+        )
+        matched = []
+        for rule in compiled.rules:
+            try:
+                if await rule.trigger.check(message):
+                    matched.append({"name": rule.name, "id": rule.metadata.get("block_id", "")})
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Test trigger failed for %s: %s", rule.name, exc)
+        return {
+            "ok": True,
+            "matched": matched,
+            "checked": len(compiled.rules),
+            "issues": [i.to_dict() for i in compiled.issues],
+            "note": "stateful" if compiled.rules else "empty",
+        }
+
+    async def program_validate(self, workspace: dict[str, Any]) -> dict[str, Any]:
+        return self.validate_program_workspace(workspace)
+
+    # ------------------------------------------------------------------
+    # Config
+    # ------------------------------------------------------------------
+    def get_config(self) -> dict[str, Any]:
+        return config_to_dict(self.config)
+
+    async def update_config(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            self.config = save_config(self.data_dir, payload)
+        except ConfigError as exc:
+            return {"ok": False, "error": str(exc)}
+        self.preview_bot = None
+        restarted = False
+        if self.session and self.session.running:
+            mode = self.session.mode
+            messages = self.session.sim_messages
+            delay = self.session.sim_delay
+            await self.stop_bot()
+            result = await self.start_bot(mode, messages=messages, delay=delay)
+            restarted = bool(result.get("ok"))
+            self._broadcast("state", state=self.state())
+            return {"ok": True, "restarted": restarted,
+                    "restartError": result.get("error", ""),
+                    "state": self.state()}
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "restarted": False, "state": self.state()}
+
+    async def update_ui(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.ui = save_ui(self.data_dir, payload)
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "ui": self.ui}
+
+    # ------------------------------------------------------------------
+    # Dashboard: rule switches and dictionaries
+    # ------------------------------------------------------------------
+    def _persist_rule_prefs(self) -> None:
+        self.ui = save_ui(self.data_dir, {
+            "language": self.ui.get("language", "en"),
+            "theme": self.ui.get("theme", "dark"),
+            "sidebar": self.ui.get("sidebar", True),
+            "rulesEnabled": bool(self.rules_enabled),
+            "disabledRules": sorted(self.disabled_rules),
+        })
+
+    async def set_rules_enabled(self, enabled: bool) -> dict[str, Any]:
+        """Global master switch: pause or resume rule evaluation live."""
+        self.rules_enabled = bool(enabled)
+        self._persist_rule_prefs()
+        session = self.session
+        if session is not None and session.running:
+            session.bot.rules_enabled = self.rules_enabled
+        text = "Rules resumed" if self.rules_enabled else "Rules paused"
+        log.info(text)
+        self._feed("notice", text=text)
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "rulesEnabled": self.rules_enabled,
+                "state": self.state()}
+
+    async def set_rule_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
+        """Turn a single rule on/off (persisted and applied immediately)."""
+        name = str(name)
+        if enabled:
+            self.disabled_rules.discard(name)
+        else:
+            self.disabled_rules.add(name)
+        self._persist_rule_prefs()
+        session = self.session
+        found = False
+        if session is not None and session.running:
+            rule = session.bot.rules.get(name)
+            if rule is not None:
+                rule.enabled = bool(enabled)
+                found = True
+        if session is None or not session.running:
+            found = any(row["name"] == name for row in self._rule_rows())
+        log.info("Rule %r %s", name, "enabled" if enabled else "disabled")
+        self._feed("notice", text=f"Rule {'enabled' if enabled else 'disabled'}: {name}")
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "name": name, "enabled": bool(enabled),
+                "found": found, "state": self.state()}
+
+    def get_presets(self) -> dict[str, Any]:
+        return {"ok": True, "presets": presets_payload()}
+
+    def dicts_snapshot(self) -> dict[str, Any]:
+        names = self.dict_store.names()
+        return {
+            "ok": True,
+            "summary": self.dict_store.summary(),
+            "data": {name: self.dict_store.entries(name, limit=200)
+                     for name in names},
+        }
+
+    async def clear_dicts(self, name: str | None = None) -> dict[str, Any]:
+        removed = self.dict_store.clear(name or None)
+        self.dict_store.flush()
+        text = ("Dictionaries cleared" if not name
+                else f"Dictionary cleared: {name}")
+        self._feed("notice", text=text)
+        self._broadcast("state", state=self.state())
+        return {"ok": True, "removed": removed, **self.dicts_snapshot()}
+
+    # ------------------------------------------------------------------
+    # Media
+    # ------------------------------------------------------------------
+    def _media_root(self) -> Path:
+        root = (self.data_dir / "media").resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+
+    def list_media(self) -> list[dict[str, Any]]:
+        root = self._media_root()
+        items: list[dict[str, Any]] = []
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            rel = path.relative_to(root).as_posix()
+            items.append({
+                "name": path.name,
+                "path": rel,
+                "size": stat.st_size,
+                "modified": int(stat.st_mtime),
+                "kind": guess_kind(rel),
+                "url": "/media/" + quote(rel),
+            })
+        return items
+
+    def save_media(self, filename: str, data: bytes) -> dict[str, Any]:
+        from .media_store import save_bytes
+
+        root = self._media_root()
+        item = save_bytes(root, filename, data)
+        self._feed("media", text=f"Added {item['path']}")
+        return item
+
+    def delete_media(self, relative: str) -> bool:
+        from .media_store import delete_file
+
+        return delete_file(self._media_root(), relative)
+
+    # ------------------------------------------------------------------
+    # Misc actions
+    # ------------------------------------------------------------------
+    def open_data_dir(self) -> None:
+        _open_path(self.data_dir)
+
+    def open_media_dir(self) -> None:
+        _open_path(self._media_root())
+
+    def open_overlay(self) -> str:
+        url = self.config.overlay.base_url
+        try:
+            webbrowser.open(url)
+        except Exception:
+            log.debug("Could not open the overlay browser", exc_info=True)
+        return url
+
+    def refresh_program_state(self) -> None:
+        try:
+            program = load_program(self.data_dir)
+            self.program_mode = _program_mode(program)
+            compiled = self._compile_saved(program)
+            self._remember_program(compiled, program)
+            self._broadcast("state", state=self.state())
+        except Exception:
+            log.exception("Could not refresh program state")
+
+
+def _program_mode(program: dict[str, Any]) -> str:
+    meta = program.get("meta") if isinstance(program, dict) else None
+    mode = meta.get("mode") if isinstance(meta, dict) else ""
+    return "dsl" if mode == "dsl" else "blocks"
+
+
+def _open_path(path: Path) -> None:
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(path))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
+    except Exception:
+        log.exception("Could not open %s", path)

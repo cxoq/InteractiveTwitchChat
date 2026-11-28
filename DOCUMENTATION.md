@@ -1,11 +1,20 @@
 # InteractiveTwitchChat — Documentation
 
-Full reference for the library, the overlay protocol, the configuration and the
-built-in commands. If you just want to get running, read the
-[README](README.md) first. If you are completely new, start with the
-plain-language walkthrough in [gettingstarted.txt](gettingstarted.txt).
+InteractiveTwitchChat is used entirely through the **Studio**, a local desktop
+app with a block editor and an optional English-like language. You do not need
+to write Python to use it. Read the [README](README.md) for installation and a
+first tour; read the in-app **Guide** (Studio → *Guide*, or `/docs/` on the
+local server) for the task-oriented, bilingual walkthrough with search.
+
+This file is the **technical reference** for the parts that power the Studio:
+the configuration file, the rule engine, the overlay and OBS protocols, the
+internal HTTP API and the Python library. The Python API sections are optional
+and aimed at people who want to script or extend the tool.
 
 **Contents**
+
+**Studio:** [The Studio (no code)](#the-studio-no-code) ·
+[Simple language](#the-simple-language) · [Guide site](#the-guide-site)
 
 1. [How it works](#1-how-it-works)
 2. [Configuration reference](#2-configuration-reference)
@@ -23,6 +32,150 @@ plain-language walkthrough in [gettingstarted.txt](gettingstarted.txt).
 14. [Recipes](#14-recipes)
 15. [Troubleshooting & FAQ](#15-troubleshooting--faq)
 16. [Architecture notes](#16-architecture-notes)
+
+---
+
+## The Studio (no code)
+
+The Studio is the main interface. It is a local web app served by aiohttp on
+`127.0.0.1:8766` and shown in a native pywebview window, falling back to a
+Chromeless Edge/Chrome window and finally to your normal browser.
+
+```bash
+python studio.py                 # native window, falls back to the browser
+python studio.py --browser       # always use the browser
+python studio.py --no-browser    # server only (prints the URL)
+python studio.py --port 9000 --data-dir ./data
+```
+
+The packaged build behaves the same; double-clicking
+`InteractiveTwitchChat\InteractiveTwitchChat.exe` opens the native window. Ship
+the whole folder: the build is deliberately *onedir*, because a onefile build
+extracts itself to a temp directory on every start and fails with "cannot
+create temp files" on locked-down Windows machines.
+
+### Pages
+
+| Page | What it does |
+|---|---|
+| **Editor** | Blockly workspace. Rules are `rule` blocks; each has a `when` slot (condition) and a `do` slot (action chain). Validation runs as you edit. |
+| **Code** | The Simple language editor (English-like syntax). Same engine as the blocks; compiles to the same rules. Line-numbered, with inline issues. |
+| **Dashboard** | Start/stop the bot, watch live chat events, simulate 1–10000 messages, run one test message. |
+| **Media** | Upload/list/delete files used by `play media`, `show image` and overlay blocks (300 MB per file). |
+| **Logs** | Live SSE stream of the bot log with level filters. |
+| **Settings** | Twitch, OBS, overlay, media, commands, TTS — the same fields as `config.yaml`. |
+| **Help** | Searchable catalog of every block, grouped by category, plus placeholder reference. |
+
+The **mode chip** in the top bar shows whether the project currently runs on
+**Blocks** or the **Simple language**, and switches between them. The choice is
+remembered in `program.json`. A **Guide** button opens the local documentation
+site (`/docs/`).
+
+Language (EN/TR) and theme (dark/light) are in the bottom-left corner and are
+remembered (`ui.json` plus `localStorage`).
+
+### Block categories
+
+Rules · Conditions · Chat · Moderation · Overlay · OBS · Games and polls ·
+Variables · Control · Advanced.
+
+Conditions include always, keyword/command, user role, first message, message
+length, nth message, random chance, burst, cooldown, once per user, variable
+comparison, and AND/OR/NOT. Actions cover replies and chat sends, all
+moderation calls, overlay text/alerts/images/media/clear, OBS scene and source
+control, OBS text, giveaways and polls, media queue, TTS, variables, repeat/
+branch/wait, HTTP requests, raw OBS calls and a Python escape hatch. The
+compiler lives in `itc/studio/compiler.py`; each block maps 1:1 to an object
+from `itc.triggers` / `itc.actions` / `itc.studio.extras`.
+
+### The Simple language
+
+The Code page uses a small, indentation-based language (`itc/studio/dsl.py`)
+designed for people who know English but no programming. The whole grammar
+fits on one screen:
+
+```text
+when message is "!dance"
+    play media "dance.mp4"
+
+when message count is 1000
+    show alert "{name} sent message #1000" titled "BAN HAMMER"
+    ban the author
+
+when message says "hype" at most once every 10 seconds
+    show text "HYPE {name}" for 2 seconds
+
+when message says "!giveaway" only once
+    start giveaway for 60 seconds keyword "join" with 1 winner
+```
+
+* Every rule starts with `when` (the condition) and is followed by one or more
+  indented action lines (four spaces).
+* Optional header modifiers narrow the trigger: `only once`,
+  `at most once every N seconds` (global) and
+  `once per user every N seconds`.
+* Conditions and actions read as English; strings are in double quotes;
+  `{name}`, `{count}` and the other placeholders work exactly as in blocks.
+* `repeat N times:` groups actions; `if …:` / `else:` adds a branch.
+* Comments start with `#`.
+
+The Code page validates on save and on **Validate**, lists each problem with
+its line number, and stores the program in `code.itc`. Switching between the
+blocks and the language uses the same compiled `Rule` objects, so behavior is
+identical.
+
+### The guide site
+
+`docs/` is a self-contained offline site (no CDN, no build step) served at
+`/docs/` by the Studio and bundled into the executable. It has EN/TR tabs, a
+dark/light toggle, a sidebar, client-side search (`Ctrl+K`) and chapters for
+setup, blocks, the block reference, the Simple language, placeholders, media,
+shortcuts and troubleshooting. Open it from **Guide**, or directly at
+`http://127.0.0.1:8766/docs/`.
+
+### Data files
+
+The Studio uses the same folder as the CLI: `%APPDATA%\InteractiveTwitchChat`
+(or `--data-dir` / `ITC_DATA_DIR`).
+
+| File | Contents |
+|---|---|
+| `config.yaml` | Bot configuration (secrets stay here; git-ignore it). |
+| `program.json` | Blockly workspace + program metadata (`meta.mode` is `blocks` or `dsl`). Saving recompiles and, when the bot is running, atomically replaces the live rules. |
+| `code.itc` | Simple-language source, saved by the Code page. |
+| `ui.json` | Last page, theme and language. |
+| `media/` | Uploaded media. |
+| `logs/` | Rotating logs shown on the Logs page. |
+| `webview/`, `browser-profile/` | Local window profile, so restricted machines do not need a writable temp folder. |
+
+`program.json` stores the raw Blockly serialization, so a Studio program can be
+opened, edited and re-saved without losing block positions or disabled blocks.
+Invalid workspaces are rejected with per-block issues (`blockId`, `code`,
+`message`, `params`) and the previously working program keeps running. The
+Simple language reports the same issues with a `line` number instead of a
+`blockId`.
+
+### HTTP API
+
+The UI is a thin client over JSON endpoints (all local, no auth — bind to
+`127.0.0.1` only):
+
+| Method + path | Purpose |
+|---|---|
+| `GET /health` | Liveness + port. |
+| `GET /api/state` | Bot status, config summary, program mode/rule count, OBS/overlay state. |
+| `GET/POST /api/config` | Read/write `config.yaml` fields. |
+| `GET/POST /api/program` | Read/save the block workspace; POST validates and hot-applies. |
+| `POST /api/program/validate` | Compile only, return issues. |
+| `POST /api/program/test` | Run one synthetic message through the program (accepts `workspace` or `source`). |
+| `GET/POST /api/code` | Read/save the Simple-language source; compiles to rules. |
+| `GET/POST /api/mode` | Read/switch `blocks` ↔ `dsl`. |
+| `POST /api/bot/start`, `/api/bot/stop` | Session control. |
+| `GET /api/logs` | Recent log lines. |
+| `GET /api/events` | SSE: state, log and chat-feed events. |
+| `GET /api/media`, `POST /api/media/upload`, `/api/media/delete` | Media library. |
+| `POST /api/ui` | Persist theme/language/page. |
+| `POST /api/open` | Open the data folder, docs or the overlay (`{target}`); `/api/quit` exits. |
 
 ---
 
@@ -46,7 +199,9 @@ Every chat message goes through the same pipeline, whether it came from Twitch
 or from the simulator. Rules and commands are independent: a message can fire
 several rules and still be a command.
 
-A rule is a **trigger** plus an **action**:
+A rule is a **trigger** plus an **action**. The Studio normally creates these
+for you — from blocks or from the Simple language — and hot-swaps them into the
+running bot; the Python form exists for scripting and extension:
 
 ```python
 from itc.actions import ban_author
@@ -59,6 +214,8 @@ bot.rules.nth(1000, ban_author("The 1000th message"))
 
 The action receives an `ActionContext` with the bot, the message and the
 trigger. Actions are plain async code, so anything Python can do is allowed.
+The block compiler (`itc/studio/compiler.py`) and the Simple-language parser
+(`itc/studio/dsl.py`) both produce the same `Rule` objects.
 
 ---
 

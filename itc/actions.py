@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
+from .dicts import format_value
 from .media import MediaItem
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -27,7 +29,15 @@ log = logging.getLogger(__name__)
 
 
 class _SafeDict(dict):
+    """Placeholder map: unknown keys stay visible, ``dict.*`` reads the store."""
+
+    store: Any = None
+
     def __missing__(self, key: str) -> str:
+        if key.startswith("dict."):
+            parts = key.split(".", 2)
+            if len(parts) == 3 and self.store is not None:
+                return format_value(self.store.get(parts[1], parts[2], ""))
         return "{" + key + "}"
 
 
@@ -59,17 +69,31 @@ class ActionContext:
         Unknown placeholders are left untouched, and malformed templates are
         returned verbatim instead of raising mid-stream.
         """
+        content = self.content
         values = _SafeDict(
             user=self.user,
             name=self.display_name,
             display_name=self.display_name,
-            content=self.content,
-            message=self.content,
+            content=content,
+            message=content,
             channel=getattr(self.bot, "channel", ""),
             count=getattr(self.trigger, "count", ""),
             n=getattr(self.trigger, "n", ""),
+            words=len(content.split()) if content else 0,
+            chars=len(content) if content else 0,
             **self.extra,
         )
+        store = getattr(self.bot, "dicts", None)
+        values.store = store
+        if store is not None and "{dict." in text:
+            # Also accept a templated key inside a dict placeholder, e.g.
+            # ``{dict.budget.{user}}``.
+            text = re.sub(
+                r"\{dict\.([A-Za-z0-9_-]+)\.\{([A-Za-z0-9_]+)\}\}",
+                lambda match: format_value(store.get(
+                    match.group(1), str(values.get(match.group(2), "")), "")),
+                text,
+            )
         try:
             return text.format_map(values)
         except (ValueError, IndexError):

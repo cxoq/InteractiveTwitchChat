@@ -100,6 +100,10 @@ class RuleBook:
     def clear(self) -> None:
         self.rules.clear()
 
+    def replace(self, rules: Iterable[Rule]) -> None:
+        """Swap the whole rule set atomically (used by the visual editor)."""
+        self.rules[:] = list(rules)
+
     def get(self, name: str) -> Rule | None:
         for rule in self.rules:
             if rule.name == name:
@@ -155,8 +159,13 @@ class RuleBook:
             rule.last_fired = time.time()
 
             fired.append(rule)
+            extra: dict[str, Any] = {}
+            if self.bot is not None:
+                # Visual-program variables are available as {name} placeholders.
+                extra.update(getattr(self.bot, "vars", {}) or {})
             ctx = ActionContext(bot=self.bot, message=message,
-                                trigger=rule.trigger, rule=rule)  # type: ignore[arg-type]
+                                trigger=rule.trigger, rule=rule,  # type: ignore[arg-type]
+                                extra=extra)
             log.debug("Rule fired: %s", rule.name)
             if self.bot:
                 self.bot.events.emit("rule_fired", (rule, message))

@@ -14,6 +14,7 @@ from urllib.parse import quote
 from . import commands as command_module
 from .chat import TwitchChat
 from .config import Config
+from .dicts import DictStore
 from .events import ChatMessage, EventBus
 from .games import Poll, Raffle
 from .media import MediaItem, MediaQueue
@@ -69,6 +70,18 @@ class InteractiveBot:
         self.simulating = False
         self.active_raffle: Raffle | None = None
         self.active_poll: Poll | None = None
+
+        # Shared runtime state for visual programs (Studio): global variables
+        # that blocks can read/write, exposed as ``{name}`` placeholders.
+        self.vars: dict[str, Any] = {}
+
+        # Named dictionaries (``budget/erenb = 87``).  The Studio swaps in a
+        # file-backed store; the in-memory one keeps plain library use simple.
+        self.dicts = DictStore()
+
+        # Studio's dashboard can pause rule evaluation without stopping chat,
+        # commands or the overlay.
+        self.rules_enabled = True
 
         self._stop_event = asyncio.Event()
         self._closed = False
@@ -250,7 +263,8 @@ class InteractiveBot:
             log.exception("Raffle hook failed")
 
         try:
-            await self.rules.dispatch(message)
+            if self.rules_enabled:
+                await self.rules.dispatch(message)
         except Exception:
             log.exception("Rule dispatch failed")
 
@@ -349,7 +363,7 @@ class InteractiveBot:
         await self.obs.disconnect()
         await self.api.close()
         self.events.emit("stopped", self)
-        log.info("Goodbye 👋")
+        log.info("Goodbye")
 
     # ------------------------------------------------------------------
     # Rules loading

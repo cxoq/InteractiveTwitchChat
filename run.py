@@ -53,6 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-level", default=None,
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
                         help="Override the configured log level")
+    parser.add_argument("--studio", action="store_true",
+                        help="Open the visual block editor instead of running "
+                             "rules.py")
     return parser
 
 
@@ -133,6 +136,10 @@ async def main_async(args: argparse.Namespace) -> int:
 
 def main() -> None:
     args = build_parser().parse_args()
+    if args.studio:
+        from itc.studio.app import main as studio_main
+
+        raise SystemExit(studio_main())
     try:
         raise SystemExit(asyncio.run(main_async(args)))
     except KeyboardInterrupt:

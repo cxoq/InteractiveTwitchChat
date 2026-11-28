@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InteractiveTwitchChat — Guide</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24">
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-4.6 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="8.5" cy="9.5" r="1.35" fill="currentColor"/>
+    <circle cx="12" cy="9.5" r="1.35" fill="currentColor"/>
+    <circle cx="15.5" cy="9.5" r="1.35" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M15.4 15.4L20.5 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<header class="docs-header">
+  <a class="brand" href="#start">
+    <svg><use href="#i-logo"></use></svg>
+    <span>InteractiveTwitchChat</span>
+    <span class="sub"><span class="en">Guide</span><span class="tr">Kılavuz</span></span>
+  </a>
+  <div class="header-spacer"></div>
+  <label class="search">
+    <svg><use href="#i-search"></use></svg>
+    <input id="doc-search" type="search" autocomplete="off" spellcheck="false"
+           placeholder="Search the guide" aria-label="Search the guide">
+  </label>
+  <div class="seg" role="group" aria-label="Language">
+    <button type="button" data-lang="en" class="is-active">EN</button>
+    <button type="button" data-lang="tr">TR</button>
+  </div>
+  <button class="icon-btn" id="theme-toggle" type="button" title="Theme" aria-label="Toggle theme">
+    <svg><use href="#i-sun"></use></svg>
+  </button>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" aria-label="Contents">
+    <div class="side-group">
+      <span><span class="en">Getting started</span><span class="tr">Başlangıç</span></span>
+      <a class="side-link" href="#start"><span class="en">Start here</span><span class="tr">Buradan başlayın</span></a>
+      <a class="side-link" href="#setup"><span class="en">Twitch and OBS setup</span><span class="tr">Twitch ve OBS kurulumu</span></a>
+    </div>
+    <div class="side-group">
+      <span><span class="en">Block editor</span><span class="tr">Blok editörü</span></span>
+      <a class="side-link" href="#blocks"><span class="en">How rules work</span><span class="tr">Kurallar nasıl çalışır</span></a>
+      <a class="side-link" href="#block-reference"><span class="en">Block reference</span><span class="tr">Blok başvurusu</span></a>
+    </div>
+    <div class="side-group">
+      <span><span class="en">Simple language</span><span class="tr">Basit dil</span></span>
+      <a class="side-link" href="#language"><span class="en">The language in 30 minutes</span><span class="tr">30 dakikada dil</span></a>
+      <a class="side-link" href="#lang-conditions"><span class="en">Conditions</span><span class="tr">Koşullar</span></a>
+      <a class="side-link" href="#lang-actions"><span class="en">Actions</span><span class="tr">Eylemler</span></a>
+      <a class="side-link" href="#lang-blocks"><span class="en">Repeat and if</span><span class="tr">Tekrar ve koşul</span></a>
+      <a class="side-link" href="#lang-examples"><span class="en">Examples</span><span class="tr">Örnekler</span></a>
+    </div>
+    <div class="side-group">
+      <span><span class="en">Both editors</span><span class="tr">İki editör</span></span>
+      <a class="side-link" href="#placeholders"><span class="en">Text placeholders</span><span class="tr">Metin yer tutucuları</span></a>
+      <a class="side-link" href="#media"><span class="en">Media and overlay</span><span class="tr">Medya ve kaplama</span></a>
+      <a class="side-link" href="#shortcuts"><span class="en">Keyboard shortcuts</span><span class="tr">Klavye kısayolları</span></a>
+      <a class="side-link" href="#troubleshooting"><span class="en">Troubleshooting</span><span class="tr">Sorun giderme</span></a>
+    </div>
+  </nav>
+
+  <main class="content-wrap">
+    <article class="doc">
+
+      <h1><span class="en">InteractiveTwitchChat Guide</span><span class="tr">InteractiveTwitchChat Kılavuzu</span></h1>
+      <p class="lead">
+        <span class="en">Build interactive Twitch chat rules without writing code. Choose blocks, or write plain English — both editors produce the same program.</span>
+        <span class="tr">Kod yazmadan etkileşimli Twitch sohbet kuralları oluşturun. Blokları seçin ya da sade İngilizce yazın — iki editör de aynı programı üretir.</span>
+      </p>
+
+      <!-- ============================================================ -->
+      <section id="start" data-searchable>
+        <h2><span class="en">Start here</span><span class="tr">Buradan başlayın</span></h2>
+
+        <p>
+          <span class="en">The Studio runs on your PC as a small local application. It shows a window with pages on the left: the block <strong>Editor</strong>, the simple-language <strong>Code</strong> page, a <strong>Dashboard</strong>, <strong>Media</strong>, <strong>Logs</strong>, <strong>Settings</strong> and <strong>Help</strong>. The bot itself connects to Twitch and to OBS only when you press Start.</span>
+          <span class="tr">Studio, bilgisayarınızda küçük bir yerel uygulama olarak çalışır. Sol tarafta sayfalar bulunur: blok <strong>Editörü</strong>, basit dil için <strong>Kod</strong> sayfası, <strong>Panel</strong>, <strong>Medya</strong>, <strong>Kayıtlar</strong>, <strong>Ayarlar</strong> ve <strong>Yardım</strong>. Bot, Twitch'e ve OBS'e yalnızca Başlat'a bastığınızda bağlanır.</span>
+        </p>
+
+        <ol class="steps">
+          <li>
+            <strong><span class="en">Pick an editor</span><span class="tr">Bir editör seçin</span></strong><br>
+            <span class="en">Most people start with blocks. If you prefer typing, open <strong>Code</strong> and use the simple language. You can switch at any time; both programs are kept.</span>
+            <span class="tr">Çoğu kişi bloklarla başlar. Yazmayı tercih ediyorsanız <strong>Kod</strong> sayfasını açıp basit dili kullanın. İstediğiniz an geçiş yapabilirsiniz; iki program da korunur.</span>
+          </li>
+          <li>
+            <strong><span class="en">Build one rule</span><span class="tr">Tek bir kural oluşturun</span></strong><br>
+            <span class="en">A rule has a <em>when</em> part and a <em>do</em> part. For example: when the message contains “hello”, reply “Hi {name}!”.</span>
+            <span class="tr">Bir kuralın <em>ne zaman</em> ve <em>ne yap</em> kısmı vardır. Örneğin: mesaj “merhaba” içerdiğinde “Selam {name}!” diye yanıtla.</span>
+          </li>
+          <li>
+            <strong><span class="en">Test without going live</span><span class="tr">Yayına girmeden test edin</span></strong><br>
+            <span class="en">Press <strong>Test</strong> in the editor to try a message. Then open the Dashboard and press <strong>Simulate</strong> to watch the bot run on demo chat.</span>
+            <span class="tr">Editörde <strong>Test</strong> düğmesine basarak bir mesajı deneyin. Ardından Panel'i açıp <strong>Simüle et</strong> ile botu demo sohbette izleyin.</span>
+          </li>
+          <li>
+            <strong><span class="en">Go live</span><span class="tr">Yayına geçin</span></strong><br>
+            <span class="en">Enter your channel and bot account in Settings first. Then press <strong>Start</strong> on the Dashboard and choose live mode.</span>
+            <span class="tr">Önce Ayarlar'da kanalınızı ve bot hesabınızı girin. Sonra Panel'de <strong>Başlat</strong> düğmesine basıp canlı modu seçin.</span>
+          </li>
+        </ol>
+
+        <div class="grid-2">
+          <div class="tile">
+            <h4><span class="en">Editor (blocks)</span><span class="tr">Editör (bloklar)</span></h4>
+            <p><span class="en">Drag rule blocks onto the canvas and connect conditions and actions.</span><span class="tr">Kural bloklarını tuvale sürükleyin; koşulları ve eylemleri bağlayın.</span></p>
+          </div>
+          <div class="tile">
+            <h4><span class="en">Code (simple language)</span><span class="tr">Kod (basit dil)</span></h4>
+            <p><span class="en">Write one action per line in plain English, with line-numbered errors.</span><span class="tr">Satır başına bir eylemi sade İngilizceyle yazın; hatalar satır numarasıyla gösterilir.</span></p>
+          </div>
+          <div class="tile">
+            <h4><span class="en">Dashboard</span><span class="tr">Panel</span></h4>
+            <p><span class="en">Start or stop the bot, read live activity and chat statistics.</span><span class="tr">Botu başlatın veya durdurun; canlı etkinliği ve sohbet istatistiklerini okuyun.</span></p>
+          </div>
+          <div class="tile">
+            <h4><span class="en">Media</span><span class="tr">Medya</span></h4>
+            <p><span class="en">Upload images, videos and sounds that your rules can play.</span><span class="tr">Kurallarınızın oynatabileceği görselleri, videoları ve sesleri yükleyin.</span></p>
+          </div>
+        </div>
+
+        <div class="callout ok">
+          <p><strong><span class="en">Saving is instant</span><span class="tr">Kaydetmek anında etki eder</span></strong><br>
+          <span class="en">Both editors save automatically a moment after you stop typing. Pressing Save applies the program to a running bot immediately — no restart needed.</span>
+          <span class="tr">İki editör de yazmayı bıraktıktan bir an sonra otomatik kaydeder. Kaydet düğmesi, programı çalışan bota anında uygular — yeniden başlatma gerekmez.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="setup" data-searchable>
+        <h2><span class="en">Twitch and OBS setup</span><span class="tr">Twitch ve OBS kurulumu</span></h2>
+
+        <p>
+          <span class="en">Open <strong>Settings</strong> and fill in the sections you need. Nothing here is required for building rules — it is only needed when the bot connects.</span>
+          <span class="tr"><strong>Ayarlar</strong> sayfasını açın ve ihtiyacınız olan bölümleri doldurun. Kural oluşturmak için hiçbiri gerekli değildir — yalnızca bot bağlanırken gerekir.</span>
+        </p>
+
+        <h3><span class="en">Twitch</span><span class="tr">Twitch</span></h3>
+        <table>
+          <thead><tr>
+            <th><span class="en">Field</span><span class="tr">Alan</span></th>
+            <th><span class="en">What to enter</span><span class="tr">Ne girilir</span></th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td><code>channel</code></td>
+              <td><span class="en">Your own channel name, without <code>#</code>.</span><span class="tr">Kendi kanal adınız, <code>#</code> olmadan.</span></td>
+            </tr>
+            <tr>
+              <td><code>username</code></td>
+              <td><span class="en">The account the bot chats as. It can be your own account.</span><span class="tr">Botun sohbet edeceği hesap. Kendi hesabınız olabilir.</span></td>
+            </tr>
+            <tr>
+              <td><code>token</code></td>
+              <td><span class="en">An OAuth token for that account with chat scopes. Treat it like a password.</span><span class="tr">O hesap için sohbet yetkili bir OAuth belirteci. Şifre gibi saklayın.</span></td>
+            </tr>
+            <tr>
+              <td><code>prefix</code></td>
+              <td><span class="en">Command prefix used by command blocks, normally <code>!</code>.</span><span class="tr">Komut bloklarının kullandığı önek, genelde <code>!</code>.</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="callout warn">
+          <p><strong><span class="en">Keep your token private</span><span class="tr">Belirtecinizi gizli tutun</span></strong><br>
+          <span class="en">Settings are stored in <code>config.yaml</code> in the app data folder. Never share that file or commit it to a repository.</span>
+          <span class="tr">Ayarlar, uygulama veri klasöründeki <code>config.yaml</code> dosyasında saklanır. Bu dosyayı kimseyle paylaşmayın ve bir depoya işlemeyin.</span></p>
+        </div>
+
+        <h3><span class="en">OBS</span><span class="tr">OBS</span></h3>
+        <p>
+          <span class="en">Install the OBS WebSocket plugin (OBS 28 and newer include it). In OBS open <em>Tools → WebSocket Server Settings</em>, enable the server and note the port and password. Enter the same values in Settings. Rules that switch scenes or change text sources will now work.</span>
+          <span class="tr">OBS WebSocket eklentisini kurun (OBS 28 ve sonrasında hazır gelir). OBS'te <em>Araçlar → WebSocket Sunucu Ayarları</em> bölümünü açın, sunucuyu etkinleştirin; portu ve şifreyi not edin. Aynı değerleri Ayarlar'a girin. Sahne değiştiren veya metin kaynağı güncelleyen kurallar artık çalışır.</span>
+        </p>
+
+        <h3><span class="en">Overlay</span><span class="tr">Kaplama</span></h3>
+        <p>
+          <span class="en">The overlay is a browser page that shows media, images and text alerts on stream. Press <strong>Open overlay</strong> in the top bar, then add that URL as a Browser Source in OBS. Keep the default size 1920×1080 with a transparent background.</span>
+          <span class="tr">Kaplama, yayında medya, görsel ve metin uyarılarını gösteren bir tarayıcı sayfasıdır. Üst çubuktaki <strong>Kaplamayı aç</strong> düğmesine basın, ardından bu adresi OBS'te Tarayıcı Kaynağı olarak ekleyin. Varsayılan 1920×1080 boyutunu ve şeffaf arka planı koruyun.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="blocks" data-searchable>
+        <h2><span class="en">How rules work</span><span class="tr">Kurallar nasıl çalışır</span></h2>
+
+        <p>
+          <span class="en">Every rule is a sentence with two halves: <strong>when</strong> something happens, <strong>do</strong> these actions. In the block editor a rule is one tall block. Drag a rule from the left toolbox onto the canvas and fill its slots.</span>
+          <span class="tr">Her kural iki yarıdan oluşan bir cümledir: <strong>ne zaman</strong> bir şey olursa, şu <strong>eylemleri yap</strong>. Blok editöründe bir kural, tek bir uzun bloktur. Soldaki araç kutusundan bir kuralı tuvale sürükleyin ve yuvalarını doldurun.</span>
+        </p>
+
+        <pre><code>when  message contains "hello"        do  reply "Hello {name}!"
+      └────── condition ──────┘            └────── actions ──────┘</code></pre>
+
+        <h3><span class="en">The three parts of the editor</span><span class="tr">Editörün üç bölümü</span></h3>
+        <ul>
+          <li><strong><span class="en">Toolbox</span><span class="tr">Araç kutusu</span></strong> — <span class="en">blocks grouped by purpose. Click a category, then drag a block onto the canvas.</span><span class="tr">bloklar amaca göre gruplanmıştır. Bir kategoriye tıklayın, sonra bloğu tuvale sürükleyin.</span></li>
+          <li><strong><span class="en">Canvas</span><span class="tr">Tuval</span></strong> — <span class="en">where rules live. The first block starts a new rule; snap further blocks underneath it.</span><span class="tr">kuralların bulunduğu alan. İlk blok yeni bir kural başlatır; diğer blokları altına iliştirin.</span></li>
+          <li><strong><span class="en">Issues panel</span><span class="tr">Sorunlar paneli</span></strong> — <span class="en">the right side lists problems. Click one to jump to the block that needs attention.</span><span class="tr">sağ taraf sorunları listeler. Dikkat gereken bloğa gitmek için birine tıklayın.</span></li>
+        </ul>
+
+        <h3><span class="en">Saving, validating and testing</span><span class="tr">Kaydetme, doğrulama ve test</span></h3>
+        <ul>
+          <li><span class="en"><strong>Autosave</strong> runs about a second after your last change. The dot in the toolbar shows the state.</span><span class="tr"><strong>Otomatik kaydetme</strong> son değişiklikten yaklaşık bir saniye sonra çalışır. Araç çubuğundaki nokta durumu gösterir.</span></li>
+          <li><span class="en"><strong>Validate</strong> compiles the program and lists problems without changing the running bot.</span><span class="tr"><strong>Doğrula</strong> programı derler ve çalışan botu değiştirmeden sorunları listeler.</span></li>
+          <li><span class="en"><strong>Test</strong> checks which rules match a message you type. Actions are not executed.</span><span class="tr"><strong>Test</strong> yazdığınız mesajla hangi kuralların eşleştiğini gösterir. Eylemler çalıştırılmaz.</span></li>
+          <li><span class="en"><strong>Save</strong> stores the program and applies it to the running bot instantly.</span><span class="tr"><strong>Kaydet</strong> programı saklar ve çalışan bota anında uygular.</span></li>
+        </ul>
+
+        <div class="callout">
+          <p><strong><span class="en">A red issue stops that rule</span><span class="tr">Kırmızı sorun o kuralı durdurur</span></strong><br>
+          <span class="en">Errors prevent the program from being applied. Warnings are only advice — the program still runs.</span>
+          <span class="tr">Hatalar programın uygulanmasını engeller. Uyarılar yalnızca öneridir — program yine çalışır.</span></p>
+        </div>
+
+        <h3><span class="en">Finding a block</span><span class="tr">Blok bulma</span></h3>
+        <p>
+          <span class="en">Open <strong>Help</strong> and use the search field to look up any block by name or purpose. The Help page shows every block with a short explanation and example.</span>
+          <span class="tr"><strong>Yardım</strong> sayfasını açın ve herhangi bir bloğu adına veya amacına göre aramak için arama alanını kullanın. Yardım sayfası her bloğu kısa açıklama ve örnekle gösterir.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="block-reference" data-searchable>
+        <h2><span class="en">Block reference</span><span class="tr">Blok başvurusu</span></h2>
+        <p>
+          <span class="en">This is a short overview by category. The Help page inside the Studio lists the exact fields of each block.</span>
+          <span class="tr">Bu, kategorilere göre kısa bir genel bakıştır. Studio içindeki Yardım sayfası her bloğun tam alanlarını listeler.</span>
+        </p>
+
+        <h3><span class="en">Rules and conditions</span><span class="tr">Kurallar ve koşullar</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Block</span><span class="tr">Blok</span></th><th><span class="en">Use it for</span><span class="tr">Ne için</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="en">rule</span><span class="tr">kural</span></td><td><span class="en">One rule: a condition and its actions.</span><span class="tr">Tek kural: bir koşul ve eylemleri.</span></td></tr>
+            <tr><td><span class="en">every message</span><span class="tr">her mesajda</span></td><td><span class="en">Always true. Use rarely, or with a cooldown.</span><span class="tr">Her zaman doğru. Nadiren veya bekleme süresiyle kullanın.</span></td></tr>
+            <tr><td><span class="en">message contains / starts / ends / is word</span><span class="tr">mesaj içeriyor / başlıyor / bitiyor / tam kelime</span></td><td><span class="en">Match text, with optional case sensitivity and regular expressions.</span><span class="tr">Metni eşleştirin; isteğe bağlı büyük/küçük harf duyarlılığı ve düzenli ifade desteğiyle.</span></td></tr>
+            <tr><td><span class="en">command</span><span class="tr">komut</span></td><td><span class="en">React to <code>!command</code> from everyone, moderators or admins.</span><span class="tr">Herkesten, moderatörlerden veya yöneticilerden gelen <code>!komut</code>a tepki verin.</span></td></tr>
+            <tr><td><span class="en">sender is a …</span><span class="tr">gönderen bir …</span></td><td><span class="en">Broadcaster, moderator, VIP, subscriber or regular viewer.</span><span class="tr">Yayıncı, moderatör, VIP, abone veya normal izleyici.</span></td></tr>
+            <tr><td><span class="en">message from</span><span class="tr">… kullanıcısından mesaj</span></td><td><span class="en">Only these user names.</span><span class="tr">Yalnızca bu kullanıcı adları.</span></td></tr>
+            <tr><td><span class="en">message number / every N messages</span><span class="tr">mesaj numarası / her N mesajda</span></td><td><span class="en">Milestones and periodic events.</span><span class="tr">Kilometre taşları ve periyodik olaylar.</span></td></tr>
+            <tr><td><span class="en">chance / burst</span><span class="tr">ihtimal / seri mesaj</span></td><td><span class="en">Random picks, or N messages within a time window.</span><span class="tr">Rastgele seçim veya bir zaman aralığında N mesaj.</span></td></tr>
+            <tr><td><span class="en">cooldown / only the first time</span><span class="tr">bekleme süresi / yalnızca ilk seferde</span></td><td><span class="en">Rate-limit a rule, globally or per user; run once per session.</span><span class="tr">Kuralı genel veya kullanıcı başına sınırlayın; oturumda bir kez çalıştırın.</span></td></tr>
+            <tr><td><span class="en">and / or / not</span><span class="tr">ve / veya / değilse</span></td><td><span class="en">Combine conditions.</span><span class="tr">Koşulları birleştirin.</span></td></tr>
+            <tr><td><span class="en">variable is …</span><span class="tr">değişken …</span></td><td><span class="en">Compare a stored value (counters, last outcome).</span><span class="tr">Saklanan bir değeri karşılaştırın (sayaçlar, son sonuç).</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Chat and moderation</span><span class="tr">Sohbet ve moderasyon</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Block</span><span class="tr">Blok</span></th><th><span class="en">Use it for</span><span class="tr">Ne için</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="en">send chat message / reply / announce</span><span class="tr">sohbete gönder / yanıtla / duyuru</span></td><td><span class="en">Talk in chat. Reply targets the sender; announce adds a colour.</span><span class="tr">Sohbette konuşun. Yanıt gönderene hitap eder; duyuru renk ekler.</span></td></tr>
+            <tr><td><span class="en">shout out</span><span class="tr">selam gönder</span></td><td><span class="en">Send a Twitch shoutout to a user or the sender.</span><span class="tr">Bir kullanıcıya veya gönderene Twitch selamı gönderin.</span></td></tr>
+            <tr><td><span class="en">delete the message</span><span class="tr">mesajı sil</span></td><td><span class="en">Remove the triggering message.</span><span class="tr">Tetikleyen mesajı kaldırın.</span></td></tr>
+            <tr><td><span class="en">time out / ban / unban</span><span class="tr">sustur / yasakla / yasağı kaldır</span></td><td><span class="en">Moderate the author or a named user, with a reason.</span><span class="tr">Yazarı veya adı verilen kullanıcıyı neden belirterek yönetin.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Overlay, OBS and audio</span><span class="tr">Kaplama, OBS ve ses</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Block</span><span class="tr">Blok</span></th><th><span class="en">Use it for</span><span class="tr">Ne için</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="en">play media</span><span class="tr">medya oynat</span></td><td><span class="en">Play a file from Media, or send it to OBS, for video/image/sound.</span><span class="tr">Medya'dan bir dosya oynatın veya video/görsel/ses için OBS'e gönderin.</span></td></tr>
+            <tr><td><span class="en">show text / alert / image / video</span><span class="tr">metin / uyarı / görsel / video göster</span></td><td><span class="en">Overlay messages with duration, position and style.</span><span class="tr">Süre, konum ve stille kaplama mesajları.</span></td></tr>
+            <tr><td><span class="en">clear overlay / clear media</span><span class="tr">kaplamayı temizle / medyayı temizle</span></td><td><span class="en">Reset the screen or the media queue.</span><span class="tr">Ekranı veya medya kuyruğunu sıfırlayın.</span></td></tr>
+            <tr><td><span class="en">switch OBS scene / show OBS source / set OBS text</span><span class="tr">OBS sahnesi / OBS kaynağı / OBS metni</span></td><td><span class="en">Control OBS through its WebSocket server.</span><span class="tr">OBS'i WebSocket sunucusu üzerinden kontrol edin.</span></td></tr>
+            <tr><td><span class="en">speak</span><span class="tr">seslendir</span></td><td><span class="en">Text-to-speech with the system voices.</span><span class="tr">Sistem sesleriyle metin okuma.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Games, variables and control</span><span class="tr">Oyunlar, değişkenler ve kontrol</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Block</span><span class="tr">Blok</span></th><th><span class="en">Use it for</span><span class="tr">Ne için</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="en">start raffle / draw / cancel</span><span class="tr">çekiliş başlat / seç / iptal</span></td><td><span class="en">Keyword giveaways with winners.</span><span class="tr">Kazananlı anahtar kelime çekilişleri.</span></td></tr>
+            <tr><td><span class="en">start poll / end poll</span><span class="tr">anket başlat / bitir</span></td><td><span class="en">Let chat vote with numbers.</span><span class="tr">Sohbetin sayılarla oy vermesini sağlayın.</span></td></tr>
+            <tr><td><span class="en">set variable / change variable</span><span class="tr">değişken ata / değiştir</span></td><td><span class="en">Counters and remembered state.</span><span class="tr">Sayaçlar ve hatırlanan durum.</span></td></tr>
+            <tr><td><span class="en">if / repeat / randomly do</span><span class="tr">eğer / tekrarla / rastgele yap</span></td><td><span class="en">Branching and loops inside a rule.</span><span class="tr">Kural içinde dallanma ve döngüler.</span></td></tr>
+            <tr><td><span class="en">wait / log / HTTP request</span><span class="tr">bekle / kaydet / HTTP isteği</span></td><td><span class="en">Timing, diagnostics and external services.</span><span class="tr">Zamanlama, tanılama ve harici servisler.</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="language" data-searchable>
+        <h2><span class="en">The simple language in 30 minutes</span><span class="tr">30 dakikada basit dil</span></h2>
+
+        <p>
+          <span class="en">The Code page uses a small language that looks like English. It needs no programming knowledge. There are only four ideas: <strong>rules</strong>, <strong>conditions</strong>, <strong>actions</strong> and <strong>indentation</strong>.</span>
+          <span class="tr">Kod sayfası İngilizceye benzeyen küçük bir dil kullanır. Programlama bilgisi gerektirmez. Yalnızca dört fikir vardır: <strong>kurallar</strong>, <strong>koşullar</strong>, <strong>eylemler</strong> ve <strong>girinti</strong>.</span>
+        </p>
+
+        <h3><span class="en">1. A rule starts with “when”</span><span class="tr">1. Kural “when” ile başlar</span></h3>
+        <pre><code>when message contains "hello"
+    reply "Hello {name}! Welcome to the stream."</code></pre>
+        <ul>
+          <li><span class="en">The first line is the <strong>rule header</strong>: it decides when the rule runs.</span><span class="tr">İlk satır <strong>kural başlığıdır</strong>: kuralın ne zaman çalışacağını belirler.</span></li>
+          <li><span class="en">Lines below it are <strong>actions</strong>, each starting with four spaces.</span><span class="tr">Altındaki satırlar <strong>eylemlerdir</strong>; her biri dört boşlukla başlar.</span></li>
+          <li><span class="en">Text in double quotes is sent to chat. <code>{name}</code> is replaced with the viewer's name.</span><span class="tr">Çift tırnak içindeki metin sohbete gönderilir. <code>{name}</code> izleyicinin adıyla değiştirilir.</span></li>
+        </ul>
+
+        <h3><span class="en">2. Other ways to start a rule</span><span class="tr">2. Kuralı başlatmanın diğer yolları</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Header</span><span class="tr">Başlık</span></th><th><span class="en">Meaning</span><span class="tr">Anlamı</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>when command "!dance"</code></td><td><span class="en">Someone typed the command.</span><span class="tr">Birisi komutu yazdı.</span></td></tr>
+            <tr><td><code>when command "!giveaway" for admins</code></td><td><span class="en">Only you, the broadcaster or listed admins.</span><span class="tr">Yalnızca siz, yayıncı veya tanımlı yöneticiler.</span></td></tr>
+            <tr><td><code>every 100 messages</code></td><td><span class="en">On every 100th chat message.</span><span class="tr">Her 100. sohbet mesajında.</span></td></tr>
+            <tr><td><code>when message number 1000</code></td><td><span class="en">Once, when the counter reaches 1000.</span><span class="tr">Sayaç 1000'e ulaştığında bir kez.</span></td></tr>
+            <tr><td><code>when randomly 25%</code></td><td><span class="en">About one message in four.</span><span class="tr">Yaklaşık dört mesajdan biri.</span></td></tr>
+            <tr><td><code>when 15 messages in 5 seconds</code></td><td><span class="en">Chat is moving fast (a burst).</span><span class="tr">Sohbet hızlı akıyor (seri mesaj).</span></td></tr>
+            <tr><td><code>when first message</code></td><td><span class="en">A viewer's very first chat message.</span><span class="tr">Bir izleyicinin ilk sohbet mesajı.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">3. Add a cooldown or “once”</span><span class="tr">3. Bekleme süresi veya “bir kez” ekleyin</span></h3>
+        <p><span class="en">Append a modifier to the end of the header:</span><span class="tr">Başlığın sonuna bir değiştirici ekleyin:</span></p>
+        <pre><code>when command "!dance" at most once every 10 seconds
+when message contains "hype" once per user every 30 seconds
+when message number 1000 only once</code></pre>
+        <table>
+          <thead><tr><th><span class="en">Modifier</span><span class="tr">Değiştirici</span></th><th><span class="en">Effect</span><span class="tr">Etkisi</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>at most once every N seconds</code></td><td><span class="en">One global cooldown for all viewers.</span><span class="tr">Tüm izleyiciler için tek bekleme süresi.</span></td></tr>
+            <tr><td><code>once per user every N seconds</code></td><td><span class="en">Each viewer has their own cooldown.</span><span class="tr">Her izleyicinin kendi bekleme süresi vardır.</span></td></tr>
+            <tr><td><code>only once</code></td><td><span class="en">Runs one time per bot session.</span><span class="tr">Bot oturumu başına bir kez çalışır.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">4. Comments and blank lines</span><span class="tr">4. Yorumlar ve boş satırlar</span></h3>
+        <p>
+          <span class="en">Lines starting with <code>#</code> are notes for you; the program ignores them. Blank lines are ignored too. Use them to keep the program readable.</span>
+          <span class="tr"><code>#</code> ile başlayan satırlar size ait notlardır; program onları yok sayar. Boş satırlar da yok sayılır. Programı okunaklı tutmak için kullanın.</span>
+        </p>
+        <pre><code># Greet anyone who says hello
+when message contains "hello"
+    reply "Hi {name}!"
+
+# Every 100th message
+every 100 messages
+    show text "{count} messages!" for 3 seconds at top</code></pre>
+
+        <div class="callout">
+          <p><strong><span class="en">Indentation is the only strict rule</span><span class="tr">Girinti tek katı kuraldır</span></strong><br>
+          <span class="en">Actions must be indented with spaces (the editor inserts four when you press Tab). Never mix tabs and spaces.</span>
+          <span class="tr">Eylemler boşlukla girintilenmelidir (Tab'a bastığınızda editör dört boşluk ekler). Sekme ve boşlukları asla karıştırmayın.</span></p>
+        </div>
+
+        <h3><span class="en">5. Switching between the editors</span><span class="tr">5. Editörler arasında geçiş</span></h3>
+        <p>
+          <span class="en">The mode chip in the top bar shows which program is active: <strong>Blocks</strong> or <strong>Simple language</strong>. Pressing <strong>Save</strong> on the Code page makes the simple-language program the active one. Pressing <strong>Use blocks instead</strong> switches back; the text is kept and can be reopened later.</span>
+          <span class="tr">Üst çubuktaki mod etiketi hangi programın etkin olduğunu gösterir: <strong>Bloklar</strong> veya <strong>Basit dil</strong>. Kod sayfasında <strong>Kaydet</strong> basit dil programını etkin yapar. <strong>Blokları kullan</strong> düğmesi geri döndürür; metin korunur ve sonra yeniden açılabilir.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="lang-conditions" data-searchable>
+        <h2><span class="en">Conditions</span><span class="tr">Koşullar</span></h2>
+        <p>
+          <span class="en">A condition goes after <code>when</code>, or forms the whole header for <code>every</code>, <code>first message</code> and <code>randomly</code>.</span>
+          <span class="tr">Koşul <code>when</code> sonrasına gelir veya <code>every</code>, <code>first message</code> ve <code>randomly</code> için başlığın tamamını oluşturur.</span>
+        </p>
+
+        <table>
+          <thead><tr><th><span class="en">Write this</span><span class="tr">Bunu yazın</span></th><th><span class="en">It matches when…</span><span class="tr">Şu durumda eşleşir…</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>always</code> / <code>every message</code></td><td><span class="en">always</span><span class="tr">her zaman</span></td></tr>
+            <tr><td><code>message contains "word"</code></td><td><span class="en">the text appears anywhere in the message</span><span class="tr">metin mesajın herhangi bir yerinde geçiyor</span></td></tr>
+            <tr><td><code>message contains "Word" matching case</code></td><td><span class="en">the same, case-sensitive</span><span class="tr">aynısı, büyük/küçük harfe duyarlı</span></td></tr>
+            <tr><td><code>message starts with "!"</code> / <code>message ends with "?"</code></td><td><span class="en">the message begins or ends that way</span><span class="tr">mesaj öyle başlıyor veya bitiyor</span></td></tr>
+            <tr><td><code>message is the word "hi"</code></td><td><span class="en">the whole message is exactly that word</span><span class="tr">mesajın tamamı yalnızca o kelime</span></td></tr>
+            <tr><td><code>message matches "^\d+$"</code></td><td><span class="en">a regular expression matches</span><span class="tr">bir düzenli ifade eşleşiyor</span></td></tr>
+            <tr><td><code>command "!dance"</code></td><td><span class="en">the command is typed (add <code>for admins</code> to restrict it)</span><span class="tr">komut yazıldı (kısıtlamak için <code>for admins</code> ekleyin)</span></td></tr>
+            <tr><td><code>from a moderator</code></td><td><span class="en">the sender has that role: <code>moderator</code>, <code>subscriber</code>, <code>vip</code>, <code>broadcaster</code>, <code>regular</code></span><span class="tr">gönderen o role sahip: <code>moderator</code>, <code>subscriber</code>, <code>vip</code>, <code>broadcaster</code>, <code>regular</code></span></td></tr>
+            <tr><td><code>from user "alice,bob"</code></td><td><span class="en">the sender is one of the listed logins</span><span class="tr">gönderen listelenen girişlerden biri</span></td></tr>
+            <tr><td><code>message is longer than 400</code></td><td><span class="en">the message is long (also <code>shorter than</code>, <code>between 10 and 40</code>)</span><span class="tr">mesaj uzun (ayrıca <code>shorter than</code>, <code>between 10 and 40</code>)</span></td></tr>
+            <tr><td><code>message number 1000</code></td><td><span class="en">the chat counter reaches that number</span><span class="tr">sohbet sayacı o sayıya ulaştı</span></td></tr>
+            <tr><td><code>randomly 25%</code></td><td><span class="en">with that probability (0–100)</span><span class="tr">o olasılıkla (0–100)</span></td></tr>
+            <tr><td><code>15 messages in 5 seconds</code></td><td><span class="en">at least 15 messages arrived within 5 seconds</span><span class="tr">5 saniye içinde en az 15 mesaj geldi</span></td></tr>
+            <tr><td><code>first message</code></td><td><span class="en">the viewer has never chatted before</span><span class="tr">izleyici daha önce hiç sohbet etmemiş</span></td></tr>
+            <tr><td><code>variable "wins" is greater than 10</code></td><td><span class="en">a stored value compares as described</span><span class="tr">saklanan değer tarif edildiği gibi karşılaştırılır</span></td></tr>
+          </tbody>
+        </table>
+        <p>
+          <span class="en">Comparison phrases: <code>is</code>, <code>is not</code>, <code>is greater than</code>, <code>is less than</code>, <code>is at least</code>, <code>is at most</code>.</span>
+          <span class="tr">Karşılaştırma ifadeleri: <code>is</code>, <code>is not</code>, <code>is greater than</code>, <code>is less than</code>, <code>is at least</code>, <code>is at most</code>.</span>
+        </p>
+
+        <h3><span class="en">Combining conditions</span><span class="tr">Koşulları birleştirme</span></h3>
+        <pre><code>when message contains "hello" and from a subscriber
+    reply "Hi sub!"
+
+when command "!roll" or command "!dice"
+    say "{name} rolled the dice."
+
+when not from a moderator
+    log "regular chatter: {name}"</code></pre>
+        <p>
+          <span class="en"><code>and</code> binds tighter than <code>or</code>. Use parentheses for anything more complex: <code>when (A or B) and C</code>.</span>
+          <span class="tr"><code>and</code>, <code>or</code>'dan daha sıkı bağlar. Daha karmaşık durumlarda parantez kullanın: <code>when (A or B) and C</code>.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="lang-actions" data-searchable>
+        <h2><span class="en">Actions</span><span class="tr">Eylemler</span></h2>
+        <p>
+          <span class="en">One action per line, indented under the rule. Text arguments go in double quotes. Optional parts are shown in brackets.</span>
+          <span class="tr">Satır başına bir eylem, kuralın altına girintili. Metin argümanları çift tırnak içindedir. İsteğe bağlı kısımlar köşeli parantezle gösterilir.</span>
+        </p>
+
+        <h3><span class="en">Chat</span><span class="tr">Sohbet</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Action</span><span class="tr">Eylem</span></th><th><span class="en">Notes</span><span class="tr">Notlar</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>reply "text"</code></td><td><span class="en">Reply to the triggering message. <code>respond</code> is the same.</span><span class="tr">Tetikleyen mesaja yanıt verir. <code>respond</code> aynıdır.</span></td></tr>
+            <tr><td><code>say "text"</code> / <code>send chat "text"</code></td><td><span class="en">Send a normal chat message.</span><span class="tr">Normal bir sohbet mesajı gönderir.</span></td></tr>
+            <tr><td><code>announce "text" [as green]</code></td><td><span class="en">Highlighted announcement. Colours: primary, blue, green, orange, purple.</span><span class="tr">Öne çıkan duyuru. Renkler: primary, blue, green, orange, purple.</span></td></tr>
+            <tr><td><code>shoutout sender</code> / <code>shoutout "name"</code></td><td><span class="en">Twitch shoutout to the sender or a named user.</span><span class="tr">Gönderene veya adı verilen kullanıcıya Twitch selamı.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Moderation</span><span class="tr">Moderasyon</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Action</span><span class="tr">Eylem</span></th><th><span class="en">Notes</span><span class="tr">Notlar</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>delete their message</code></td><td><span class="en">Also <code>delete the message</code>.</span><span class="tr">Ayrıca <code>delete the message</code>.</span></td></tr>
+            <tr><td><code>timeout sender for 600 seconds because "spam"</code></td><td><span class="en">The reason is optional; it defaults to “Chat chaos”.</span><span class="tr">Neden isteğe bağlıdır; varsayılanı “Chat chaos”.</span></td></tr>
+            <tr><td><code>ban sender because "spam"</code></td><td><span class="en">Permanent ban of the message author.</span><span class="tr">Mesaj yazarını kalıcı olarak yasaklar.</span></td></tr>
+            <tr><td><code>timeout "name" for 60 seconds</code> / <code>ban "name"</code></td><td><span class="en">The same, for a named user.</span><span class="tr">Aynısı, adı verilen kullanıcı için.</span></td></tr>
+            <tr><td><code>unban user "name"</code></td><td><span class="en">Lift a ban.</span><span class="tr">Yasağı kaldırır.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Screen, media and OBS</span><span class="tr">Ekran, medya ve OBS</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Action</span><span class="tr">Eylem</span></th><th><span class="en">Notes</span><span class="tr">Notlar</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>show text "Hello" [for 3 seconds] [at top] [as huge]</code></td><td><span class="en">Positions: center, top, bottom, left, right, full. Styles: caption, huge, quiet.</span><span class="tr">Konumlar: center, top, bottom, left, right, full. Stiller: caption, huge, quiet.</span></td></tr>
+            <tr><td><code>show alert "Followed!" [for 3 seconds] [titled "Thanks"]</code></td><td><span class="en">A card with an optional title.</span><span class="tr">İsteğe bağlı başlıklı bir kart.</span></td></tr>
+            <tr><td><code>show image "cat.png" [for 5 seconds] [at center] [fit cover]</code></td><td><span class="en">Fit is <code>contain</code> or <code>cover</code>.</span><span class="tr">Sığdırma <code>contain</code> veya <code>cover</code>.</span></td></tr>
+            <tr><td><code>show video "clip.mp4" [for 10 seconds] [volume 50]</code></td><td><span class="en">Play in the overlay or OBS, depending on the media source.</span><span class="tr">Medya kaynağına göre kaplamada veya OBS'te oynatır.</span></td></tr>
+            <tr><td><code>play sound "ding.mp3" [volume 70]</code></td><td><span class="en">Kinds: <code>media</code>, <code>video</code>, <code>sound</code>, <code>audio</code>, <code>image</code>.</span><span class="tr">Türler: <code>media</code>, <code>video</code>, <code>sound</code>, <code>audio</code>, <code>image</code>.</span></td></tr>
+            <tr><td><code>clear overlay</code> / <code>clear media</code></td><td><span class="en">Remove everything, or empty the queue.</span><span class="tr">Her şeyi kaldırır veya kuyruğu boşaltır.</span></td></tr>
+            <tr><td><code>stop media</code></td><td><span class="en">Stop the current playback.</span><span class="tr">Mevcut oynatmayı durdurur.</span></td></tr>
+            <tr><td><code>switch scene to "Gaming"</code></td><td><span class="en">OBS scene change.</span><span class="tr">OBS sahne değişimi.</span></td></tr>
+            <tr><td><code>show source "Webcam"</code> / <code>hide source "Webcam"</code></td><td><span class="en">OBS source visibility, optionally <code>in scene "…"</code>.</span><span class="tr">OBS kaynak görünürlüğü, isteğe bağlı <code>in scene "…"</code>.</span></td></tr>
+            <tr><td><code>set text "Next up" [on source "Title"]</code></td><td><span class="en">Update an OBS text source.</span><span class="tr">Bir OBS metin kaynağını günceller.</span></td></tr>
+            <tr><td><code>speak "Welcome!" [with voice "Tolga"]</code></td><td><span class="en">Text-to-speech through the overlay.</span><span class="tr">Kaplama üzerinden metin okuma.</span></td></tr>
+          </tbody>
+        </table>
+
+        <h3><span class="en">Games, variables, timing</span><span class="tr">Oyunlar, değişkenler, zamanlama</span></h3>
+        <table>
+          <thead><tr><th><span class="en">Action</span><span class="tr">Eylem</span></th><th><span class="en">Notes</span><span class="tr">Notlar</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>start giveaway for 60 seconds keyword "!join" with 2 winners</code></td><td><span class="en">Every part is optional except <code>start giveaway</code>.</span><span class="tr"><code>start giveaway</code> dışında her kısım isteğe bağlıdır.</span></td></tr>
+            <tr><td><code>draw giveaway</code> / <code>cancel giveaway</code></td><td><span class="en">Pick a winner or stop the draw.</span><span class="tr">Kazanan seçin veya çekilişi durdurun.</span></td></tr>
+            <tr><td><code>start poll "Pick one?" with "A", "B", "C" for 60 seconds</code></td><td><span class="en">At least two options; chat votes with numbers.</span><span class="tr">En az iki seçenek; sohbet sayılarla oy verir.</span></td></tr>
+            <tr><td><code>end poll</code></td><td><span class="en">Close the current poll.</span><span class="tr">Mevcut anketi kapatır.</span></td></tr>
+            <tr><td><code>set variable "wins" to "0"</code></td><td><span class="en">Store a text or number value.</span><span class="tr">Metin veya sayı değeri saklar.</span></td></tr>
+            <tr><td><code>change variable "wins" to 1</code></td><td><span class="en"><code>add</code>, <code>increase</code>, <code>decrease</code> also work; <code>decrease</code> subtracts.</span><span class="tr"><code>add</code>, <code>increase</code>, <code>decrease</code> de çalışır; <code>decrease</code> çıkarır.</span></td></tr>
+            <tr><td><code>wait 2 seconds</code></td><td><span class="en">Pause before the next action.</span><span class="tr">Sonraki eylemden önce bekler.</span></td></tr>
+            <tr><td><code>log "Something happened" [as warning]</code></td><td><span class="en">Levels: debug, info, warning, error.</span><span class="tr">Düzeyler: debug, info, warning, error.</span></td></tr>
+            <tr><td><code>send http post "https://example.com" with body "{name}" saving result in "reply"</code></td><td><span class="en">Methods: get, post, put, delete. The saved variable holds the response.</span><span class="tr">Yöntemler: get, post, put, delete. Saklanan değişken yanıtı tutar.</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="lang-blocks" data-searchable>
+        <h2><span class="en">Repeat and if</span><span class="tr">Tekrar ve koşul</span></h2>
+        <p>
+          <span class="en">These two blocks are the only nesting the language has. Indent their contents one more level.</span>
+          <span class="tr">Bu iki blok dilin sahip olduğu tek iç içe yapıdır. İçeriklerini bir kademe daha girintileyin.</span>
+        </p>
+
+        <h3><span class="en">Repeat</span><span class="tr">Tekrar</span></h3>
+        <pre><code>when command "!countdown" for admins
+    repeat 3 times:
+        show text "3" for 1 second
+        show text "2" for 1 second
+        show text "1" for 1 second
+    say "Go!"</code></pre>
+
+        <h3><span class="en">If / else</span><span class="tr">Eğer / değilse</span></h3>
+        <pre><code>when command "!roll" for admins
+    if randomly 50%:
+        say "{name} got a lucky roll!"
+    else:
+        say "{name} rolled normally."</code></pre>
+        <p>
+          <span class="en">The condition after <code>if</code> uses exactly the same words as a rule header. <code>else</code> is optional and must sit at the same indentation as <code>if</code>.</span>
+          <span class="tr"><code>if</code> sonrası koşul, kural başlığıyla tamamen aynı kelimeleri kullanır. <code>else</code> isteğe bağlıdır ve <code>if</code> ile aynı girintide olmalıdır.</span>
+        </p>
+
+        <h3><span class="en">Reading errors</span><span class="tr">Hataları okuma</span></h3>
+        <p>
+          <span class="en">When the program has a problem, the Issues panel on the right shows the line number and a plain-language explanation. Click the message to jump to that line. Nothing is applied to the bot until errors are fixed.</span>
+          <span class="tr">Programda bir sorun olduğunda sağdaki Sorunlar paneli satır numarasını ve sade bir açıklamayı gösterir. O satıra gitmek için mesaja tıklayın. Hatalar düzeltilene kadar bota hiçbir şey uygulanmaz.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="lang-examples" data-searchable>
+        <h2><span class="en">Complete examples</span><span class="tr">Tam örnekler</span></h2>
+        <p>
+          <span class="en">The Code page has these examples in its Examples menu. Load one, change the text, and save.</span>
+          <span class="tr">Kod sayfasında bu örnekler Örnekler menüsündedir. Birini yükleyin, metni değiştirin ve kaydedin.</span>
+        </p>
+
+        <h3><span class="en">Greeting and milestones</span><span class="tr">Karşılama ve kilometre taşları</span></h3>
+        <pre><code># Say hello to new chatters
+when first message
+    reply "Welcome to the stream, {name}!"
+
+# Every 100th message
+every 100 messages
+    show text "Message {count} from {name}!" for 3 seconds at top
+
+when message number 1000 only once
+    say "We reached 1000 messages. Thank you all!"</code></pre>
+
+        <h3><span class="en">Command with cooldown</span><span class="tr">Bekleme süreli komut</span></h3>
+        <pre><code>when command "!dance" at most once every 10 seconds
+    play media "dance.mp4"
+    show alert "Dance time!" for 3 seconds titled "Cooldown"</code></pre>
+
+        <h3><span class="en">Simple moderation</span><span class="tr">Basit moderasyon</span></h3>
+        <pre><code>when message contains "badword"
+    delete their message
+    timeout sender for 600 seconds because "bad language"
+    log "{user} was timed out" as warning
+
+when message is longer than 450
+    delete their message</code></pre>
+
+        <h3><span class="en">Giveaway and poll</span><span class="tr">Çekiliş ve anket</span></h3>
+        <pre><code>when command "!giveaway" for admins
+    start giveaway for 60 seconds keyword "!join" with 1 winner
+    announce "Type !join to enter!" as green
+
+when command "!draw" for admins
+    draw giveaway
+
+when command "!poll" for admins
+    start poll "What next?" with "Minecraft", "Chatting", "Music" for 120 seconds
+    say "Vote with 1, 2 or 3!"</code></pre>
+
+        <h3><span class="en">Variables and HTTP</span><span class="tr">Değişkenler ve HTTP</span></h3>
+        <pre><code>when command "!points"
+    if variable "points" is less than 1:
+        set variable "points" to "0"
+    say "{name}, you have {points} points."</code></pre>
+        <pre><code>when command "!joke" at most once every 15 seconds
+    send http get "https://official-joke-api.appspot.com/random_joke" saving result in "joke"
+    log "Fetched a joke"</code></pre>
+        <div class="callout warn">
+          <p><strong><span class="en">Note</span><span class="tr">Not</span></strong><br>
+          <span class="en">The HTTP action stores the response in a variable your rules can read. That endpoint is an external service; replace it with your own if you need it in production.</span>
+          <span class="tr">HTTP eylemi yanıtı kurallarınızın okuyabileceği bir değişkende saklar. Bu adres harici bir servistir; üretimde kullanacaksanız kendi servisinizle değiştirin.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="placeholders" data-searchable>
+        <h2><span class="en">Text placeholders</span><span class="tr">Metin yer tutucuları</span></h2>
+        <p>
+          <span class="en">Inside any text field — in blocks and in the simple language — these tokens are replaced when the rule runs:</span>
+          <span class="tr">Herhangi bir metin alanında — bloklarda ve basit dilde — kural çalışırken bu belirteçler değiştirilir:</span>
+        </p>
+        <table>
+          <thead><tr><th><span class="en">Token</span><span class="tr">Belirteç</span></th><th><span class="en">Becomes</span><span class="tr">Şuna dönüşür</span></th></tr></thead>
+          <tbody>
+            <tr><td><code>{name}</code></td><td><span class="en">the viewer's display name</span><span class="tr">izleyicinin görünen adı</span></td></tr>
+            <tr><td><code>{user}</code></td><td><span class="en">the login name, lowercase</span><span class="tr">giriş adı, küçük harfli</span></td></tr>
+            <tr><td><code>{content}</code></td><td><span class="en">the message text</span><span class="tr">mesaj metni</span></td></tr>
+            <tr><td><code>{channel}</code></td><td><span class="en">your channel name</span><span class="tr">kanal adınız</span></td></tr>
+            <tr><td><code>{count}</code></td><td><span class="en">the chat message counter</span><span class="tr">sohbet mesajı sayacı</span></td></tr>
+            <tr><td><code>{variable}</code></td><td><span class="en">any variable name, for example <code>{points}</code></span><span class="tr">herhangi bir değişken adı, örneğin <code>{points}</code></span></td></tr>
+          </tbody>
+        </table>
+        <div class="callout warn">
+          <p><strong><span class="en">Curly braces are not always needed</span><span class="tr">Küme parantezleri her zaman gerekmez</span></strong><br>
+          <span class="en">In the simple language, <code>{name}</code> works inside quotes, but a variable name alone is not substituted. Always write <code>{points}</code>, not <code>points</code>.</span>
+          <span class="tr">Basit dilde <code>{name}</code> tırnak içinde çalışır, ancak yalnız başına değişken adı değiştirilmez. Her zaman <code>{points}</code> yazın, <code>points</code> değil.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="media" data-searchable>
+        <h2><span class="en">Media and overlay</span><span class="tr">Medya ve kaplama</span></h2>
+        <p>
+          <span class="en">The Media page holds the files your rules reference by name. Drag files onto the upload area or press Upload. Supported types are common images, video and audio files; each file can be up to 300 MB.</span>
+          <span class="tr">Medya sayfası, kurallarınızın adıyla başvurduğu dosyaları tutar. Dosyaları yükleme alanına sürükleyin veya Yükle'ye basın. Yaygın görsel, video ve ses dosyaları desteklenir; her dosya 300 MB'a kadar olabilir.</span>
+        </p>
+        <ul>
+          <li><span class="en"><strong>File name</strong> is what you type in a rule, for example <code>dance.mp4</code>.</span><span class="tr"><strong>Dosya adı</strong>, kuralda yazdığınız addır, örneğin <code>dance.mp4</code>.</span></li>
+          <li><span class="en"><strong>Source</strong> decides where playback happens: <code>auto</code> picks OBS when connected, otherwise the overlay; <code>overlay</code> and <code>obs</code> force one.</span><span class="tr"><strong>Kaynak</strong>, oynatmanın nerede olacağını belirler: <code>auto</code> bağlıysa OBS'i, değilse kaplamayı seçer; <code>overlay</code> ve <code>obs</code> birini zorlar.</span></li>
+          <li><span class="en"><strong>Volume</strong> is a percentage from 0 to 100.</span><span class="tr"><strong>Ses</strong>, 0 ile 100 arasında bir yüzdedir.</span></li>
+        </ul>
+        <p>
+          <span class="en">To see the overlay, press <strong>Open overlay</strong> in the top bar and add the address to OBS as a Browser Source. The overlay is transparent where nothing is shown.</span>
+          <span class="tr">Kaplamayı görmek için üst çubuktaki <strong>Kaplamayı aç</strong> düğmesine basın ve adresi OBS'e Tarayıcı Kaynağı olarak ekleyin. Kaplama, bir şey gösterilmeyen yerlerde şeffaftır.</span>
+        </p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="shortcuts" data-searchable>
+        <h2><span class="en">Keyboard shortcuts</span><span class="tr">Klavye kısayolları</span></h2>
+        <table>
+          <thead><tr><th><span class="en">Shortcut</span><span class="tr">Kısayol</span></th><th><span class="en">Where</span><span class="tr">Nerede</span></th><th><span class="en">Action</span><span class="tr">Eylem</span></th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td><span class="en">both editors</span><span class="tr">iki editör</span></td><td><span class="en">Save and apply now</span><span class="tr">Hemen kaydet ve uygula</span></td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td><span class="en">both editors</span><span class="tr">iki editör</span></td><td><span class="en">Open the test dialog</span><span class="tr">Test penceresini aç</span></td></tr>
+            <tr><td><kbd>Tab</kbd></td><td><span class="en">Code page</span><span class="tr">Kod sayfası</span></td><td><span class="en">Insert four spaces</span><span class="tr">Dört boşluk ekle</span></td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td><span class="en">this guide</span><span class="tr">bu kılavuz</span></td><td><span class="en">Focus search</span><span class="tr">Aramaya odaklan</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="troubleshooting" data-searchable>
+        <h2><span class="en">Troubleshooting</span><span class="tr">Sorun giderme</span></h2>
+
+        <h3><span class="en">The app opens and closes immediately</span><span class="tr">Uygulama açılıp hemen kapanıyor</span></h3>
+        <p>
+          <span class="en">Use the folder build of the app (the unpacked <code>InteractiveTwitchChat</code> folder), not a single-file archive extracted into a restricted temporary folder. If Windows SmartScreen blocks the first launch, choose <em>More info → Run anyway</em>. Antivirus tools may also quarantine a freshly built executable; allow the app folder explicitly.</span>
+          <span class="tr">Uygulamanın klasör sürümünü (açılmış <code>InteractiveTwitchChat</code> klasörü), kısıtlı bir geçici klasöre çıkarılan tek dosyalı arşiv yerine kullanın. Windows SmartScreen ilk açılışı engelliyorsa <em>Daha fazla bilgi → Yine de çalıştır</em> seçin. Antivirüs araçları yeni derlenmiş bir çalıştırılabilir dosyayı karantinaya alabilir; uygulama klasörüne açıkça izin verin.</span>
+        </p>
+
+        <h3><span class="en">The window does not open but the server runs</span><span class="tr">Pencere açılmıyor ama sunucu çalışıyor</span></h3>
+        <p>
+          <span class="en">The Studio always prints its local address. If the native window is unavailable, open that address in your normal browser — the interface is identical. Look in the console for a line like <code>Studio UI: http://127.0.0.1:8766</code>.</span>
+          <span class="tr">Studio her zaman yerel adresini yazar. Yerel pencere kullanılamıyorsa bu adresi normal tarayıcınızda açın — arayüz aynıdır. Konsolda <code>Studio UI: http://127.0.0.1:8766</code> gibi bir satır arayın.</span>
+        </p>
+
+        <h3><span class="en">Port 8766 is busy</span><span class="tr">8766 portu meşgul</span></h3>
+        <p>
+          <span class="en">The Studio automatically falls back to a free port. Read the address it prints and use that one; the overlay URL also uses the chosen port.</span>
+          <span class="tr">Studio otomatik olarak boş bir porta geçer. Yazdırdığı adresi okuyup onu kullanın; kaplama adresi de seçilen portu kullanır.</span>
+        </p>
+
+        <h3><span class="en">The bot does not connect to Twitch</span><span class="tr">Bot Twitch'e bağlanmıyor</span></h3>
+        <ul>
+          <li><span class="en">Check the channel name and the bot account name in Settings.</span><span class="tr">Ayarlar'da kanal adını ve bot hesabı adını kontrol edin.</span></li>
+          <li><span class="en">Regenerate the OAuth token and make sure it has chat permissions.</span><span class="tr">OAuth belirtecini yeniden oluşturun ve sohbet izinleri olduğundan emin olun.</span></li>
+          <li><span class="en">Twitch may rate-limit repeated logins; wait a minute and try again.</span><span class="tr">Twitch tekrarlanan girişleri sınırlayabilir; bir dakika bekleyip yeniden deneyin.</span></li>
+        </ul>
+
+        <h3><span class="en">OBS actions do nothing</span><span class="tr">OBS eylemleri çalışmıyor</span></h3>
+        <ul>
+          <li><span class="en">Enable OBS WebSocket Server and check host, port and password in Settings.</span><span class="tr">OBS WebSocket Sunucusu'nu etkinleştirin; Ayarlar'da adres, port ve şifreyi kontrol edin.</span></li>
+          <li><span class="en">Scene and source names must match exactly, including case and spaces.</span><span class="tr">Sahne ve kaynak adları büyük/küçük harf ve boşluklar dahil tam olarak eşleşmelidir.</span></li>
+        </ul>
+
+        <h3><span class="en">A rule runs too often</span><span class="tr">Bir kural çok sık çalışıyor</span></h3>
+        <p>
+          <span class="en">Add <code>at most once every 10 seconds</code> to the rule header, or <code>once per user every 30 seconds</code> if each viewer should have their own limit.</span>
+          <span class="tr">Kural başlığına <code>at most once every 10 seconds</code> ekleyin; her izleyicinin kendi sınırı olacaksa <code>once per user every 30 seconds</code> ekleyin.</span>
+        </p>
+
+        <h3><span class="en">Where are my files?</span><span class="tr">Dosyalarım nerede?</span></h3>
+        <p>
+          <span class="en">Settings shows the data folder path. It contains <code>config.yaml</code>, <code>program.json</code> (blocks), <code>code.itc</code> (simple language), <code>ui.json</code>, and the <code>media</code> and <code>logs</code> folders. Press <strong>Open data folder</strong> to go there.</span>
+          <span class="tr">Ayarlar, veri klasörü yolunu gösterir. İçinde <code>config.yaml</code>, <code>program.json</code> (bloklar), <code>code.itc</code> (basit dil), <code>ui.json</code> ve <code>media</code> ile <code>logs</code> klasörleri bulunur. Gitmek için <strong>Veri klasörünü aç</strong> düğmesine basın.</span>
+        </p>
+      </section>
+
+      <div class="no-results" id="no-results">
+        <span class="en">No section matches your search. Try a shorter word.</span>
+        <span class="tr">Aramanızla eşleşen bölüm yok. Daha kısa bir kelime deneyin.</span>
+      </div>
+
+      <footer class="doc-footer">
+        <span class="en">InteractiveTwitchChat — local chat automation for Twitch. This guide is stored in the app folder and works offline. Follow the project at <a href="https://github.com/cxoq" target="_blank" rel="noopener noreferrer">github.com/cxoq</a>.</span>
+        <span class="tr">InteractiveTwitchChat — Twitch için yerel sohbet otomasyonu. Bu kılavuz uygulama klasöründe saklanır ve çevrimdışı çalışır. Projeyi <a href="https://github.com/cxoq" target="_blank" rel="noopener noreferrer">github.com/cxoq</a> adresinde takip edin.</span>
+      </footer>
+
+    </article>
+  </main>
+</div>
+
+<script src="docs.js"></script>
+</body>
+</html>

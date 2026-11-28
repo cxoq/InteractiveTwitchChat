@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>InteractiveTwitchChat Studio</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    (function () {
+      var lang = "en";
+      var theme = "dark";
+      try {
+        lang = localStorage.getItem("itc.lang") || "en";
+        theme = localStorage.getItem("itc.theme") || "dark";
+      } catch (e) { /* storage blocked */ }
+      if (lang !== "tr") lang = "en";
+      if (theme !== "light") theme = "dark";
+      window.ITC_LANG = lang;
+      window.ITC_THEME = theme;
+      document.documentElement.lang = lang;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.setAttribute("data-ready", "loading");
+    })();
+  </script>
+</head>
+<body>
+
+<!-- =====================================================================
+     Icon sprite — stroke icons drawn on a 24px grid (no external files).
+     ===================================================================== -->
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 24 24">
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-4.6 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="8.5" cy="9.5" r="1.35" fill="currentColor"/>
+    <circle cx="12" cy="9.5" r="1.35" fill="currentColor"/>
+    <circle cx="15.5" cy="9.5" r="1.35" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-editor" viewBox="0 0 24 24">
+    <rect x="3" y="3" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="14" y="3" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="3" y="14" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M10 6.5h4M6.5 10v4M17.5 10v2.5M17.5 14.5v2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="17.5" cy="19.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  </symbol>
+  <symbol id="i-code" viewBox="0 0 24 24">
+    <path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.6 4.5l-3.2 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-book" viewBox="0 0 24 24">
+    <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v16H5.5A1.5 1.5 0 0 0 4 20.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M4 17.5A1.5 1.5 0 0 1 5.5 16H19M8 7h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24">
+    <path d="M3 20V4M3 20h18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M6.5 16.5l4-5.5 3.5 3 4.5-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-media" viewBox="0 0 24 24">
+    <rect x="3" y="5" width="18" height="14" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M10 9.4l5 2.6-5 2.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-logs" viewBox="0 0 24 24">
+    <rect x="2.5" y="4" width="19" height="16" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M7 9l3.2 3L7 15M12.5 15H17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24">
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="16" cy="7" r="2.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <circle cx="8" cy="17" r="2.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
+  </symbol>
+  <symbol id="i-help" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M9.4 9.4a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="12" cy="17.2" r="1.05" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24">
+    <path d="M7.5 5.2l11 6.8-11 6.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24">
+    <rect x="6.5" y="6.5" width="11" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="i-save" viewBox="0 0 24 24">
+    <path d="M5 3.5h11.5L20.5 7.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M7.5 3.5v5h8v-5M7.5 20.5v-6h9v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-x" viewBox="0 0 24 24">
+    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24">
+    <path d="M12 4.2L21 19.5H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M12 9.5v4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="12" cy="16.6" r="1" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-info" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M12 11v5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="12" cy="7.8" r="1.05" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24">
+    <path d="M20.5 15.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19v-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M7.2 8.2L12 3.5l4.8 4.7M12 3.5v11.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24">
+    <path d="M4 6.5h16M9.5 6.5V4.7A1.2 1.2 0 0 1 10.7 3.5h2.6a1.2 1.2 0 0 1 1.2 1.2v1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M18.4 6.5l-.8 12.4A1.6 1.6 0 0 1 16 20.5H8a1.6 1.6 0 0 1-1.6-1.6L5.6 6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24">
+    <rect x="9" y="9" width="11.5" height="11.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M6 15H4.7A1.7 1.7 0 0 1 3 13.3V4.7A1.7 1.7 0 0 1 4.7 3h8.6A1.7 1.7 0 0 1 15 4.7V6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24">
+    <path d="M3.5 7.2A1.7 1.7 0 0 1 5.2 5.5h4l2 2.2h7.6a1.7 1.7 0 0 1 1.7 1.7v8.4a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24">
+    <path d="M20 5v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19.1 10a7.6 7.6 0 1 0 .2 4.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-external" viewBox="0 0 24 24">
+    <path d="M14 4h6v6M20 4l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 14.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6.5A1.5 1.5 0 0 1 5 5h4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5a8.5 8.5 0 1 0 9.7 9.7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M2.8 12h18.4M12 2.8c2.4 2.5 3.7 5.8 3.7 9.2s-1.3 6.7-3.7 9.2c-2.4-2.5-3.7-5.8-3.7-9.2S9.6 5.3 12 2.8z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M15.8 15.8L21 21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24">
+    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24">
+    <path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24">
+    <path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24">
+    <path d="M12 3l7 2.8v5.4c0 4.3-2.9 7.6-7 9.8-4.1-2.2-7-5.5-7-9.8V5.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-message" viewBox="0 0 24 24">
+    <path d="M4 5.8A1.8 1.8 0 0 1 5.8 4h12.4A1.8 1.8 0 0 1 20 5.8v9.4a1.8 1.8 0 0 1-1.8 1.8H12l-4.6 3.5v-3.5H5.8A1.8 1.8 0 0 1 4 15.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-image" viewBox="0 0 24 24">
+    <rect x="3" y="4.5" width="18" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <circle cx="8.4" cy="9.6" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M4 17.5l4.8-4.3 3.4 2.9 3.1-2.7 4.7 4.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-video" viewBox="0 0 24 24">
+    <rect x="2.5" y="5.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M15.5 10.2l6-3.2v10l-6-3.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-music" viewBox="0 0 24 24">
+    <path d="M9 18.5V6.2l10-2v12.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <ellipse cx="6.5" cy="18.5" rx="2.5" ry="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <ellipse cx="16.5" cy="16.5" rx="2.5" ry="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+  </symbol>
+  <symbol id="i-file" viewBox="0 0 24 24">
+    <path d="M6 3.5h7.5L19 9v11.5H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M13.5 3.5V9H19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24">
+    <path d="M3.2 9.4a13.5 13.5 0 0 1 17.6 0M6.3 13a9 9 0 0 1 11.4 0M9.3 16.4a4.6 4.6 0 0 1 5.4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="12" cy="19.6" r="1.15" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24">
+    <rect x="2.8" y="4" width="18.4" height="12.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M8.5 20h7M12 16.5V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-list" viewBox="0 0 24 24">
+    <path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="4.2" cy="6.5" r="1.15" fill="currentColor"/>
+    <circle cx="4.2" cy="12" r="1.15" fill="currentColor"/>
+    <circle cx="4.2" cy="17.5" r="1.15" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24">
+    <path d="M9 3.5h6M10 3.5v5.2L4.9 18a1.7 1.7 0 0 0 1.5 2.5h11.2a1.7 1.7 0 0 0 1.5-2.5L14 8.7V3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7.5 14.5h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-power" viewBox="0 0 24 24">
+    <path d="M12 3.5v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M6.7 6.8a8 8 0 1 0 10.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 24 24">
+    <path d="M10 13.8a3.6 3.6 0 0 0 5.1 0l2.9-2.9a3.6 3.6 0 0 0-5.1-5.1L11.4 7.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M14 10.2a3.6 3.6 0 0 0-5.1 0L6 13.1a3.6 3.6 0 0 0 5.1 5.1l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-github" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.24 10.24 0 0 0 22 12.25C22 6.58 17.52 2 12 2z"/>
+  </symbol>
+</svg>
+
+<div class="app">
+
+  <!-- ===================================================================
+       Sidebar
+       =================================================================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" aria-hidden="true"><use href="#i-logo"></use></svg>
+      <div class="brand-text">
+        <strong>InteractiveTwitchChat</strong>
+        <span data-i18n="app.studio">Visual Studio</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="Main">
+      <button class="nav-item is-active" data-page="editor">
+        <svg><use href="#i-editor"></use></svg><span data-i18n="nav.editor">Editor</span>
+      </button>
+      <button class="nav-item" data-page="code">
+        <svg><use href="#i-code"></use></svg><span data-i18n="nav.code">Code</span>
+      </button>
+      <button class="nav-item" data-page="dashboard">
+        <svg><use href="#i-dashboard"></use></svg><span data-i18n="nav.dashboard">Dashboard</span>
+      </button>
+      <button class="nav-item" data-page="media">
+        <svg><use href="#i-media"></use></svg><span data-i18n="nav.media">Media</span>
+      </button>
+      <button class="nav-item" data-page="logs">
+        <svg><use href="#i-logs"></use></svg><span data-i18n="nav.logs">Logs</span>
+      </button>
+      <button class="nav-item" data-page="settings">
+        <svg><use href="#i-settings"></use></svg><span data-i18n="nav.settings">Settings</span>
+      </button>
+      <button class="nav-item" data-page="help">
+        <svg><use href="#i-help"></use></svg><span data-i18n="nav.help">Help</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button class="conn-card" id="conn-card" type="button" title="">
+        <span class="status-dot" id="bot-dot"></span>
+        <span class="conn-text">
+          <span id="bot-status" data-i18n="status.stopped">Stopped</span>
+          <small id="bot-channel">—</small>
+        </span>
+      </button>
+      <div class="side-toggles">
+        <button class="icon-btn" id="theme-toggle" type="button" title="Theme">
+          <svg id="theme-icon"><use href="#i-moon"></use></svg>
+        </button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="tr">TR</button>
+        </div>
+      </div>
+      <div class="version-row">
+        <div class="version">v<span id="app-version">—</span> · Studio <span id="studio-version">—</span></div>
+        <a class="icon-btn github-btn" id="github-link" href="https://github.com/cxoq"
+           target="_blank" rel="noopener noreferrer" aria-label="GitHub profile"
+           data-i18n-title="github.title" title="GitHub">
+          <svg><use href="#i-github"></use></svg>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================================================================
+       Main area
+       =================================================================== -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="page-title">Editor</h1>
+        <p id="page-subtitle"></p>
+      </div>
+      <div class="topbar-actions">
+        <button class="chip chip-button" id="mode-chip" type="button" title="">
+          <svg><use href="#i-editor"></use></svg><span id="mode-chip-text"></span>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="btn-docs" type="button">
+          <svg><use href="#i-book"></use></svg><span data-i18n="action.docs">Guide</span>
+        </button>
+        <span class="chip" id="live-chip" hidden>
+          <span class="status-dot"></span><span id="live-chip-text"></span>
+        </span>
+        <button class="btn btn-ghost btn-sm" id="btn-overlay" type="button">
+          <svg><use href="#i-external"></use></svg><span data-i18n="action.openOverlay">Open overlay</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="content" id="content">
+
+      <!-- ===============================================================
+           Editor
+           =============================================================== -->
+      <section class="page is-active" id="page-editor" data-page="editor">
+        <div class="editor-shell">
+          <div class="editor-toolbar">
+            <span class="save-state" id="save-state">
+              <span class="dot"></span><span id="save-state-text" data-i18n="editor.saved">All changes saved</span>
+            </span>
+            <div class="spacer"></div>
+            <span class="rules-count" id="rules-count"></span>
+            <button class="btn btn-ghost btn-sm" id="btn-presets" type="button">
+              <svg><use href="#i-list"></use></svg><span data-i18n="action.presets">Presets</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btn-test" type="button">
+              <svg><use href="#i-flask"></use></svg><span data-i18n="action.test">Test</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btn-validate" type="button">
+              <svg><use href="#i-check"></use></svg><span data-i18n="action.validate">Validate</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-save" type="button">
+              <svg><use href="#i-save"></use></svg><span data-i18n="action.save">Save</span>
+            </button>
+          </div>
+          <div class="editor-body">
+            <div class="blockly-wrap">
+              <div id="blocklyDiv"></div>
+              <div class="blockly-loading" id="blockly-loading">
+                <span class="spinner"></span><span data-i18n="editor.loading">Loading editor…</span>
+              </div>
+            </div>
+            <aside class="issues-panel" id="issues-panel">
+              <header>
+                <svg><use href="#i-alert"></use></svg>
+                <span data-i18n="editor.issues">Issues</span>
+                <span class="badge" id="issue-count">0</span>
+                <button class="icon-btn icon-btn-sm" id="issues-collapse" type="button" title="Collapse">
+                  <svg><use href="#i-chevron-right"></use></svg>
+                </button>
+              </header>
+              <ul class="issues-list" id="issues-list"></ul>
+              <div class="issues-empty" id="issues-empty" data-i18n="editor.noIssues">No issues. Your program is valid.</div>
+            </aside>
+            <button class="issues-handle" id="issues-handle" type="button" hidden>
+              <svg><use href="#i-alert"></use></svg><span class="badge" id="issue-count-mini">0</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           Code (simple language)
+           =============================================================== -->
+      <section class="page" id="page-code" data-page="code">
+        <div class="editor-shell">
+          <div class="editor-toolbar">
+            <span class="save-state" id="code-save-state">
+              <span class="dot"></span><span id="code-save-state-text" data-i18n="editor.saved">All changes saved</span>
+            </span>
+            <div class="spacer"></div>
+            <label class="select-inline">
+              <span data-i18n="code.examples">Examples</span>
+              <select id="code-examples">
+                <option value="" data-i18n="code.chooseExample">Choose an example…</option>
+              </select>
+            </label>
+            <span class="rules-count" id="code-rules-count"></span>
+            <button class="btn btn-ghost btn-sm" id="btn-code-test" type="button">
+              <svg><use href="#i-flask"></use></svg><span data-i18n="action.test">Test</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btn-code-validate" type="button">
+              <svg><use href="#i-check"></use></svg><span data-i18n="action.validate">Validate</span>
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-code-save" type="button">
+              <svg><use href="#i-save"></use></svg><span data-i18n="action.save">Save</span>
+            </button>
+          </div>
+          <div class="editor-body">
+            <div class="code-wrap">
+              <div class="code-editor">
+                <pre class="code-gutter" id="code-gutter" aria-hidden="true">1</pre>
+                <div class="code-area" id="code-area">
+                  <pre class="code-highlight" id="code-highlight" aria-hidden="true"><code id="code-highlight-code"></code></pre>
+                  <textarea id="code-editor" spellcheck="false" autocapitalize="off"
+                            autocomplete="off" autocorrect="off" wrap="off"
+                            aria-label="Simple language editor"></textarea>
+                  <div class="code-suggest" id="code-suggest" role="listbox" hidden></div>
+                </div>
+              </div>
+            </div>
+            <aside class="issues-panel" id="code-issues-panel">
+              <header>
+                <svg><use href="#i-alert"></use></svg>
+                <span data-i18n="editor.issues">Issues</span>
+                <span class="badge" id="code-issue-count">0</span>
+              </header>
+              <ul class="issues-list" id="code-issues-list"></ul>
+              <div class="issues-empty" id="code-issues-empty" data-i18n="editor.noIssues">No issues. Your program is valid.</div>
+            </aside>
+          </div>
+          <div class="code-foot">
+            <p class="hint" data-i18n="code.footHint">One action per line. Indent actions under a rule, “repeat” or “if” with four spaces.</p>
+            <div class="spacer"></div>
+            <button class="btn btn-ghost btn-sm" id="btn-use-blocks" type="button">
+              <svg><use href="#i-editor"></use></svg><span data-i18n="code.useBlocks">Use blocks instead</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" id="btn-code-guide" type="button">
+              <svg><use href="#i-book"></use></svg><span data-i18n="code.openGuide">Open the guide</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           Dashboard
+           =============================================================== -->
+      <section class="page" id="page-dashboard" data-page="dashboard">
+        <div class="stats-grid">
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-message"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.messages">Messages</span><strong id="stat-messages">0</strong></div>
+          </div>
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-dashboard"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.uptime">Uptime</span><strong id="stat-uptime">—</strong></div>
+          </div>
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-list"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.rules">Active rules</span><strong id="stat-rules">0</strong></div>
+          </div>
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-wifi"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.chat">Chat</span><strong id="stat-chat">—</strong></div>
+          </div>
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-monitor"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.obs">OBS</span><strong id="stat-obs">—</strong></div>
+          </div>
+          <div class="stat">
+            <div class="stat-icon"><svg><use href="#i-media"></use></svg></div>
+            <div class="stat-text"><span data-i18n="dash.mediaQueue">Media queue</span><strong id="stat-media">0</strong></div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card feed-card">
+            <header class="card-head">
+              <h2 data-i18n="dash.feed">Live activity</h2>
+              <div class="feed-filters" id="feed-filters">
+                <button class="filter is-active" data-filter="all" data-i18n="filter.all">All</button>
+                <button class="filter" data-filter="chat" data-i18n="filter.chat">Chat</button>
+                <button class="filter" data-filter="rule" data-i18n="filter.rules">Rules</button>
+                <button class="filter" data-filter="bot" data-i18n="filter.bot">Bot</button>
+                <button class="filter" data-filter="error" data-i18n="filter.errors">Errors</button>
+              </div>
+            </header>
+            <div class="feed" id="feed">
+              <div class="feed-empty" data-i18n="dash.feedEmpty">Activity will appear here.</div>
+            </div>
+          </div>
+
+          <div class="dashboard-side">
+            <div class="card">
+              <header class="card-head"><h2 data-i18n="dash.botControl">Bot control</h2></header>
+              <div class="card-body">
+                <div class="control-status">
+                  <span class="status-dot" id="control-dot"></span>
+                  <div>
+                    <strong id="control-status" data-i18n="status.stopped">Stopped</strong>
+                    <small id="control-detail"></small>
+                  </div>
+                </div>
+                <label class="switch-row" for="rules-enabled">
+                  <span class="switch-label">
+                    <strong data-i18n="dash.rulesSwitch">Apply rules</strong>
+                    <small data-i18n="dash.rulesSwitchHint">Pause or resume every rule without stopping the bot.</small>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="rules-enabled" checked>
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+                <div class="sim-options" id="sim-options">
+                  <label class="field">
+                    <span data-i18n="dash.simMessages">Simulated messages</span>
+                    <input type="number" id="sim-count" min="1" max="100000" step="100" value="1000">
+                  </label>
+                  <label class="field">
+                    <span data-i18n="dash.simDelay">Delay per message (s)</span>
+                    <input type="number" id="sim-delay" min="0" max="5" step="0.01" value="0.03">
+                  </label>
+                </div>
+                <div class="button-row">
+                  <button class="btn btn-primary" id="btn-start-live" type="button">
+                    <svg><use href="#i-play"></use></svg><span data-i18n="dash.startLive">Go live</span>
+                  </button>
+                  <button class="btn" id="btn-start-sim" type="button">
+                    <svg><use href="#i-flask"></use></svg><span data-i18n="dash.startSim">Simulate</span>
+                  </button>
+                  <button class="btn btn-danger" id="btn-stop-bot" type="button" hidden>
+                    <svg><use href="#i-stop"></use></svg><span data-i18n="dash.stop">Stop</span>
+                  </button>
+                </div>
+                <p class="hint" id="bot-error" hidden></p>
+              </div>
+            </div>
+
+            <div class="card">
+              <header class="card-head">
+                <h2 data-i18n="dash.program">Program</h2>
+                <button class="btn btn-ghost btn-sm" id="btn-open-editor" type="button">
+                  <svg><use href="#i-editor"></use></svg><span data-i18n="action.openEditor">Open editor</span>
+                </button>
+              </header>
+              <div class="card-body">
+                <dl class="kv">
+                  <div><dt data-i18n="dash.rules">Active rules</dt><dd id="program-rules">0</dd></div>
+                  <div><dt data-i18n="dash.programIssues">Issues</dt><dd id="program-issues">0</dd></div>
+                  <div><dt data-i18n="dash.savedAt">Saved</dt><dd id="program-saved">—</dd></div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="card rules-card">
+              <header class="card-head">
+                <h2 data-i18n="dash.rulesList">Rules</h2>
+                <span class="hint" id="rules-summary"></span>
+              </header>
+              <div class="card-body">
+                <ul class="rules-list" id="rules-list"></ul>
+                <p class="hint" id="rules-empty" data-i18n="dash.rulesEmpty">No rules yet. Add one in the editor.</p>
+                <p class="hint" id="rules-hint" data-i18n="dash.rulesHint">Click a rule name to open it in the editor.</p>
+              </div>
+            </div>
+
+            <div class="card dicts-card">
+              <header class="card-head">
+                <h2 data-i18n="dash.dicts">Dictionaries</h2>
+                <button class="btn btn-ghost btn-sm" id="btn-clear-dicts" type="button">
+                  <svg><use href="#i-trash"></use></svg><span data-i18n="dash.dictsClear">Clear all</span>
+                </button>
+              </header>
+              <div class="card-body">
+                <div class="dict-list" id="dicts-list"></div>
+                <p class="hint" id="dicts-empty" data-i18n="dash.dictsEmpty">No dictionaries yet. Dictionary blocks create them automatically.</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <header class="card-head"><h2 data-i18n="dash.connections">Connections</h2></header>
+              <div class="card-body connection-list">
+                <div class="connection-row">
+                  <span class="status-dot" id="conn-chat-dot"></span>
+                  <span data-i18n="dash.chat">Chat</span><small id="conn-chat">—</small>
+                </div>
+                <div class="connection-row">
+                  <span class="status-dot" id="conn-obs-dot"></span>
+                  <span data-i18n="dash.obs">OBS</span><small id="conn-obs">—</small>
+                </div>
+                <div class="connection-row">
+                  <span class="status-dot" id="conn-overlay-dot"></span>
+                  <span data-i18n="dash.overlay">Overlay</span><small id="conn-overlay">—</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           Media
+           =============================================================== -->
+      <section class="page" id="page-media" data-page="media">
+        <div class="page-toolbar">
+          <button class="btn btn-primary btn-sm" id="btn-upload" type="button">
+            <svg><use href="#i-upload"></use></svg><span data-i18n="media.upload">Upload files</span>
+          </button>
+          <button class="btn btn-ghost btn-sm" id="btn-open-media-dir" type="button">
+            <svg><use href="#i-folder"></use></svg><span data-i18n="media.openFolder">Open folder</span>
+          </button>
+          <button class="icon-btn" id="btn-refresh-media" type="button" title="Refresh">
+            <svg><use href="#i-refresh"></use></svg>
+          </button>
+          <div class="spacer"></div>
+          <span class="hint" id="media-count"></span>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0">
+          <svg><use href="#i-upload"></use></svg>
+          <strong data-i18n="media.dropTitle">Drop files here to upload</strong>
+          <span data-i18n="media.dropHint">Images, videos and audio. Max 300 MB per file.</span>
+        </div>
+
+        <div class="media-grid" id="media-grid"></div>
+        <div class="empty-state" id="media-empty" hidden>
+          <svg><use href="#i-media"></use></svg>
+          <strong data-i18n="media.empty">No media yet</strong>
+          <span data-i18n="media.emptyHint">Upload a video, image or sound and use it from your blocks.</span>
+        </div>
+        <input type="file" id="file-input" multiple hidden>
+      </section>
+
+      <!-- ===============================================================
+           Logs
+           =============================================================== -->
+      <section class="page" id="page-logs" data-page="logs">
+        <div class="page-toolbar">
+          <div class="segmented" id="log-levels">
+            <button class="is-active" data-level="all" data-i18n="filter.all">All</button>
+            <button data-level="DEBUG">Debug</button>
+            <button data-level="INFO">Info</button>
+            <button data-level="WARNING">Warning</button>
+            <button data-level="ERROR">Error</button>
+          </div>
+          <div class="spacer"></div>
+          <label class="check-inline">
+            <input type="checkbox" id="log-autoscroll" checked>
+            <span data-i18n="logs.autoscroll">Auto-scroll</span>
+          </label>
+          <button class="btn btn-ghost btn-sm" id="btn-clear-logs" type="button">
+            <svg><use href="#i-trash"></use></svg><span data-i18n="logs.clear">Clear</span>
+          </button>
+        </div>
+        <div class="log-console" id="log-console"></div>
+        <div class="empty-state" id="logs-empty">
+          <svg><use href="#i-logs"></use></svg>
+          <strong data-i18n="logs.empty">No log entries yet</strong>
+          <span data-i18n="logs.emptyHint">Logs from the bot and the Studio appear here.</span>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           Settings
+           =============================================================== -->
+      <section class="page" id="page-settings" data-page="settings">
+        <form id="settings-form" autocomplete="off">
+          <div id="settings-sections"></div>
+          <div class="settings-footer">
+            <button class="btn btn-primary" id="btn-save-settings" type="submit">
+              <svg><use href="#i-save"></use></svg><span data-i18n="action.saveSettings">Save settings</span>
+            </button>
+            <span class="hint" id="settings-hint"></span>
+          </div>
+          <div class="card danger-card">
+            <header class="card-head"><h2 data-i18n="settings.application">Application</h2></header>
+            <div class="card-body">
+              <div class="button-row">
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-open-data">
+                  <svg><use href="#i-folder"></use></svg><span data-i18n="settings.openData">Open data folder</span>
+                </button>
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-open-media-dir2">
+                  <svg><use href="#i-media"></use></svg><span data-i18n="settings.openMedia">Open media folder</span>
+                </button>
+                <button class="btn btn-danger btn-sm" type="button" id="btn-quit">
+                  <svg><use href="#i-power"></use></svg><span data-i18n="settings.quit">Quit Studio</span>
+                </button>
+              </div>
+              <p class="hint" data-i18n="settings.quitHint">Quitting stops the bot and closes the Studio window.</p>
+              <p class="hint path-hint" id="data-path"></p>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===============================================================
+           Help
+           =============================================================== -->
+      <section class="page" id="page-help" data-page="help">
+        <div class="help-intro card">
+          <div class="card-body">
+            <h2 data-i18n="help.welcomeTitle">Build bot behaviour without code</h2>
+            <p data-i18n="help.welcomeBody">Drag a rule block onto the canvas, attach a condition to “when” and actions to “do”. Save applies your program to a running bot instantly.</p>
+            <div class="help-placeholders">
+              <h3 data-i18n="help.placeholders">Text placeholders</h3>
+              <p data-i18n="help.placeholdersBody">Use these inside any text field:</p>
+              <div class="token-list">
+                <code>{name}</code><span data-i18n="help.phName">display name</span>
+                <code>{user}</code><span data-i18n="help.phUser">login name</span>
+                <code>{content}</code><span data-i18n="help.phContent">message text</span>
+                <code>{channel}</code><span data-i18n="help.phChannel">channel name</span>
+                <code>{count}</code><span data-i18n="help.phCount">message counter</span>
+                <code>{variable}</code><span data-i18n="help.phVar">any variable name</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="page-toolbar help-toolbar">
+          <label class="search-field">
+            <svg><use href="#i-search"></use></svg>
+            <input type="search" id="help-search" data-i18n-placeholder="help.searchPlaceholder" placeholder="Search blocks">
+          </label>
+        </div>
+        <div id="help-blocks"></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <header class="modal-head">
+      <h2 id="modal-title"></h2>
+      <button class="icon-btn" id="modal-close" type="button" aria-label="Close">
+        <svg><use href="#i-x"></use></svg>
+      </button>
+    </header>
+    <div class="modal-body" id="modal-body"></div>
+    <footer class="modal-foot" id="modal-foot"></footer>
+  </div>
+</div>
+
+<script src="js/i18n.js"></script>
+<script src="vendor/blockly/blockly_compressed.js"></script>
+<script src="vendor/blockly/blocks_compressed.js"></script>
+<script>
+  document.write('<script src="vendor/blockly/msg/' +
+    (window.ITC_LANG === "tr" ? "tr" : "en") + '.js"><\/script>');
+</script>
+<script src="js/blocks.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -187,7 +187,10 @@ class CooldownTrigger(Trigger):
             return False
         key = "*" if self.global_cooldown else message.user_login
         now = time.monotonic()
-        last = self._last.get(key, 0.0)
+        # A missing key must count as "never fired", not as time 0.  On Windows
+        # time.monotonic() counts seconds since boot, so 0.0 would block the
+        # first message of any rule with a cooldown longer than the uptime.
+        last = self._last.get(key, float("-inf"))
         if now - last < self.seconds:
             return False
         self._last[key] = now
@@ -260,10 +263,10 @@ class IntervalTrigger(Trigger):
 
     def __init__(self, seconds: float) -> None:
         self.seconds = seconds
-        self._last = 0.0
+        self._last = float("-inf")
 
     def reset(self) -> None:
-        self._last = 0.0
+        self._last = float("-inf")
 
     async def check(self, message: "ChatMessage") -> bool:
         now = time.monotonic()
