@@ -70,19 +70,22 @@ class ActionContext:
         returned verbatim instead of raising mid-stream.
         """
         content = self.content
-        values = _SafeDict(
-            user=self.user,
-            name=self.display_name,
-            display_name=self.display_name,
-            content=content,
-            message=content,
-            channel=getattr(self.bot, "channel", ""),
-            count=getattr(self.trigger, "count", ""),
-            n=getattr(self.trigger, "n", ""),
-            words=len(content.split()) if content else 0,
-            chars=len(content) if content else 0,
-            **self.extra,
-        )
+        data = {
+            "user": self.user,
+            "name": self.display_name,
+            "display_name": self.display_name,
+            "content": content,
+            "message": content,
+            "channel": getattr(self.bot, "channel", ""),
+            "count": getattr(self.trigger, "count", ""),
+            "n": getattr(self.trigger, "n", ""),
+            "words": len(content.split()) if content else 0,
+            "chars": len(content) if content else 0,
+        }
+        # Function parameters may deliberately shadow the built-in names
+        # (for example a parameter called "message").
+        data.update(self.extra)
+        values = _SafeDict(data)
         store = getattr(self.bot, "dicts", None)
         values.store = store
         if store is not None and "{dict." in text:

@@ -162,6 +162,7 @@ class BlockCatalogTest(unittest.TestCase):
         handled = set(re.findall(
             r'block_type == "([a-z0-9_]+)"', self.compiler_py))
         handled.add("itc_rule")  # top-level rule, dispatched before block_type
+        handled.add("itc_function")  # top-level function, dispatched early
         missing = sorted(self.catalog - handled)
         self.assertEqual(missing, [], (
             "Blocks in the palette with no compiler branch: %s" % missing))

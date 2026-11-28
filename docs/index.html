@@ -66,7 +66,7 @@
       <a class="side-link" href="#language"><span class="en">The language in 30 minutes</span><span class="tr">30 dakikada dil</span></a>
       <a class="side-link" href="#lang-conditions"><span class="en">Conditions</span><span class="tr">Koşullar</span></a>
       <a class="side-link" href="#lang-actions"><span class="en">Actions</span><span class="tr">Eylemler</span></a>
-      <a class="side-link" href="#lang-blocks"><span class="en">Repeat and if</span><span class="tr">Tekrar ve koşul</span></a>
+      <a class="side-link" href="#lang-blocks"><span class="en">Repeat, if and functions</span><span class="tr">Tekrar, koşul ve fonksiyonlar</span></a>
       <a class="side-link" href="#lang-examples"><span class="en">Examples</span><span class="tr">Örnekler</span></a>
     </div>
     <div class="side-group">
@@ -513,10 +513,25 @@ when not from a moderator
           <span class="tr"><code>if</code> sonrası koşul, kural başlığıyla tamamen aynı kelimeleri kullanır. <code>else</code> isteğe bağlıdır ve <code>if</code> ile aynı girintide olmalıdır.</span>
         </p>
 
+        <h3><span class="en">Functions</span><span class="tr">Fonksiyonlar</span></h3>
+        <p>
+          <span class="en">A function groups actions so several rules can reuse them. Declare it with <code>function name with param1, param2</code> (or <code>function name(param1, param2)</code>) and call it with <code>call name with "value", "other"</code> (or <code>call name("value", "other")</code>). Parameters become <code>{param1}</code> placeholders inside the body. Functions may be declared after the rule that calls them.</span>
+          <span class="tr">Bir fonksiyon eylemleri gruplar, böylece birçok kural onları yeniden kullanabilir. <code>function isim with param1, param2</code> (veya <code>function isim(param1, param2)</code>) ile tanımlayın ve <code>call isim with "değer", "diğer"</code> (veya <code>call isim("değer", "diğer")</code>) ile çağırın. Parametreler gövde içinde <code>{param1}</code> yer tutucularına dönüşür. Fonksiyonlar, onları çağıran kuraldan sonra da tanımlanabilir.</span>
+        </p>
+        <pre><code>function welcome with message, who
+    reply "{message}, {who}!"
+
+when command "!hello"
+    call welcome with "Hello", "{name}"</code></pre>
+        <p>
+          <span class="en">The Blocks editor offers the same feature: the <strong>function</strong> block holds a name, an optional parameter list and its actions, and a matching <strong>call</strong> block appears in the toolbox for every function you create. The call block always shows the function's name and parameters.</span>
+          <span class="tr">Blocks editörü aynı özelliği sunar: <strong>function</strong> bloğu bir isim, isteğe bağlı parametre listesi ve eylemlerini tutar; oluşturduğunuz her fonksiyon için araç kutusunda eşleşen bir <strong>call</strong> bloğu belirir. Call bloğu her zaman fonksiyonun adını ve parametrelerini gösterir.</span>
+        </p>
+
         <h3><span class="en">Reading errors</span><span class="tr">Hataları okuma</span></h3>
         <p>
-          <span class="en">When the program has a problem, the Issues panel on the right shows the line number and a plain-language explanation. Click the message to jump to that line. Nothing is applied to the bot until errors are fixed.</span>
-          <span class="tr">Programda bir sorun olduğunda sağdaki Sorunlar paneli satır numarasını ve sade bir açıklamayı gösterir. O satıra gitmek için mesaja tıklayın. Hatalar düzeltilene kadar bota hiçbir şey uygulanmaz.</span>
+          <span class="en">When the program has a problem, the Issues panel on the right shows the line number and a plain-language explanation. Click the message to jump to that line. Rules that compile cleanly are still saved and applied to the bot — only the broken rule is skipped, so one typo never disables the whole page.</span>
+          <span class="tr">Programda bir sorun olduğunda sağdaki Sorunlar paneli satır numarasını ve sade bir açıklamayı gösterir. O satıra gitmek için mesaja tıklayın. Sorunsuz derlenen kurallar yine kaydedilir ve bota uygulanır — yalnızca hatalı kural atlanır, böylece tek bir yazım hatası tüm sayfayı işlevsiz bırakmaz.</span>
         </p>
       </section>
 

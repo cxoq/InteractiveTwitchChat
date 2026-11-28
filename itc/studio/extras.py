@@ -253,6 +253,113 @@ def _as_number(value: Any, default: float | None = None) -> float | None:
         return default
 
 
+def split_call_args(text: str) -> list[str]:
+    """Split ``a, "b, c", {name}`` on top-level commas.
+
+    Quotes are stripped from each argument; braces are kept so placeholders
+    still render inside the called function.
+    """
+    text = (text or "").strip()
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].strip()
+    if not text:
+        return []
+    parts: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    depth = 0
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if quote:
+            if char == "\\" and i + 1 < len(text):
+                buf.append(text[i + 1])
+                i += 2
+                continue
+            if char == quote:
+                quote = ""
+            else:
+                buf.append(char)
+            i += 1
+            continue
+        if char in "\"'":
+            quote = char
+            i += 1
+            continue
+        if char in "({[":
+            depth += 1
+        elif char in ")}]":
+            depth = max(0, depth - 1)
+        if char == "," and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(char)
+        i += 1
+    parts.append("".join(buf).strip())
+    return parts
+
+
+class UserFunctionAction(Action):
+    """A user-defined function body, invoked with named arguments.
+
+    Arguments are rendered in the *caller's* context first, then exposed to the
+    body as ``{param}`` placeholders.  Nested calls therefore keep working and
+    the body can use any action that already supports placeholders.
+    """
+
+    name = "UserFunctionAction"
+
+    def __init__(self, fn_name: str, params: list[str],
+                 body: Action | None) -> None:
+        self.fn_name = fn_name
+        self.params = list(params)
+        self.body = body
+
+    async def run(self, ctx: ActionContext) -> None:
+        if self.body is None:
+            return
+        args = ctx.extra.get("__call_args__") or {}
+        extra = dict(ctx.extra)
+        for param in self.params:
+            raw = args.get(param, "")
+            extra[param] = ctx.render(str(raw))
+        local = ActionContext(
+            bot=ctx.bot, message=ctx.message, trigger=ctx.trigger,
+            rule=ctx.rule, extra=extra,
+        )
+        await self.body.run(local)
+
+    def __repr__(self) -> str:
+        return f"<function {self.fn_name}({', '.join(self.params)})>"
+
+
+class CallUserFunctionAction(Action):
+    """Invoke a :class:`UserFunctionAction` with positional arguments."""
+
+    name = "CallUserFunctionAction"
+
+    def __init__(self, function: UserFunctionAction,
+                 args: list[str] | None = None) -> None:
+        self.function = function
+        self.args = list(args or [])
+
+    async def run(self, ctx: ActionContext) -> None:
+        values = {name: (self.args[i] if i < len(self.args) else "")
+                  for i, name in enumerate(self.function.params)}
+        extra = dict(ctx.extra)
+        extra["__call_args__"] = values
+        local = ActionContext(
+            bot=ctx.bot, message=ctx.message, trigger=ctx.trigger,
+            rule=ctx.rule, extra=extra,
+        )
+        await self.function.run(local)
+
+    def __repr__(self) -> str:
+        return f"<call {self.function.fn_name}>"
+
+
 class ConditionalAction(Action):
     """Run one action when a condition matches, optionally another otherwise."""
 

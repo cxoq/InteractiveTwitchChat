@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = prepare_data_dir(
         Path(args.data_dir).expanduser() if args.data_dir else default_data_dir()
     )
+    _install_crash_logging(data_dir)
     assets = studio_assets_dir()
     if not (assets / "index.html").is_file():
         _fatal("The Studio interface files are missing.\n"
@@ -169,32 +170,32 @@ def _run_native(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
         session.close()
         return 1
 
-    window = webview.create_window(
-        "InteractiveTwitchChat Studio",
-        session.url,
-        width=1440,
-        height=920,
-        min_size=(1040, 680),
-        background_color="#141619",
-    )
-
-    def _on_closed() -> None:
-        session.stop.set()
-
     try:
-        window.events.closed += _on_closed
-    except Exception:  # noqa: BLE001
-        log.debug("Could not attach the window close handler", exc_info=True)
+        window = webview.create_window(
+            "InteractiveTwitchChat Studio",
+            session.url,
+            width=1440,
+            height=920,
+            min_size=(1040, 680),
+            background_color="#141619",
+        )
 
-    # Keep the webview profile inside the app data folder instead of relying on
-    # a writable temp location (a common failure on locked-down machines).
-    storage = default_data_dir() / "webview"
-    try:
-        storage.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        storage = None
+        def _on_closed() -> None:
+            session.stop.set()
 
-    try:
+        try:
+            window.events.closed += _on_closed
+        except Exception:  # noqa: BLE001
+            log.debug("Could not attach the window close handler", exc_info=True)
+
+        # Keep the webview profile inside the app data folder instead of relying
+        # on a writable temp location (a common failure on locked-down machines).
+        storage = default_data_dir() / "webview"
+        try:
+            storage.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            storage = None
+
         if storage is not None:
             webview.start(storage_path=str(storage))
         else:
@@ -212,23 +213,44 @@ def _browser_fallback(session: "_Session", args: argparse.Namespace) -> int:
     log.warning("Falling back to a browser window for %s", session.url)
     process = _open_app_window(session.url) if not args.no_browser else None
     if process is None and not args.no_browser:
-        try:
-            webbrowser.open(session.url)
-        except Exception:  # noqa: BLE001
-            log.warning("Could not open a browser; use %s", session.url)
+        _open_system_browser(session.url)
     try:
-        if process is not None:
-            process.wait()
-            session.stop.set()
-        else:
-            while session.thread is not None and session.thread.is_alive():
-                session.thread.join(0.4)
-    except KeyboardInterrupt:
-        print("\nStopping...", flush=True)
-        session.stop.set()
+        _hold_open(process, session.url, session)
     finally:
         session.close()
     return 0
+
+
+def _open_system_browser(url: str) -> None:
+    try:
+        webbrowser.open(url)
+    except Exception:  # noqa: BLE001
+        log.warning("Could not open a browser; use %s", url)
+
+
+def _hold_open(process: "subprocess.Popen[Any] | None", url: str,
+               session: "_Session") -> None:
+    """Keep the Studio running until its window closes.
+
+    If an app-mode browser exits within a few seconds (for example because its
+    profile folder is locked by another instance), reopen the Studio in the
+    user's normal browser instead of quitting silently.
+    """
+    try:
+        if process is not None:
+            try:
+                process.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                process.wait()
+                session.stop.set()
+                return
+            log.warning("App window closed immediately; opening the default browser")
+            _open_system_browser(url)
+        while session.thread is not None and session.thread.is_alive():
+            session.thread.join(0.4)
+    except KeyboardInterrupt:
+        print("\nStopping...", flush=True)
+        session.stop.set()
 
 
 def _run_browser(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
@@ -244,21 +266,10 @@ def _run_browser(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
     if not args.no_browser:
         process = _open_app_window(session.url)
         if process is None:
-            try:
-                webbrowser.open(session.url)
-            except Exception:  # noqa: BLE001
-                log.warning("Could not open a browser; use %s", session.url)
+            _open_system_browser(session.url)
 
     try:
-        if process is not None:
-            process.wait()
-            session.stop.set()
-        else:
-            while session.thread is not None and session.thread.is_alive():
-                session.thread.join(0.4)
-    except KeyboardInterrupt:
-        print("\nStopping...", flush=True)
-        session.stop.set()
+        _hold_open(process, session.url, session)
     finally:
         session.close()
     return 0
@@ -312,6 +323,48 @@ def _open_app_window(url: str) -> "subprocess.Popen[Any] | None":
     except OSError:
         log.debug("Could not launch %s", executable, exc_info=True)
         return None
+
+
+def _install_crash_logging(data_dir: Path) -> None:
+    """Write unexpected startup errors to a file the user can send us.
+
+    A frozen windowed build has no console: if something fails before (or
+    outside) the Studio's own log handler, the app would otherwise vanish with
+    no trace.  This records the traceback in ``logs/startup-error.log`` and
+    shows a message box, so "the .exe does not open" becomes diagnosable.
+    """
+    log_path = data_dir / "logs" / "startup-error.log"
+
+    def _write(text: str) -> None:
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            if log_path.is_file() and log_path.stat().st_size > 200_000:
+                log_path.unlink()
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write(text.rstrip() + "\n\n")
+        except OSError:
+            pass
+
+    def _handle(exc_type: type[BaseException], exc: BaseException,
+                tb: Any) -> None:
+        if issubclass(exc_type, KeyboardInterrupt):
+            return
+        import traceback
+
+        detail = "".join(traceback.format_exception(exc_type, exc, tb))
+        _write(detail)
+        if getattr(sys, "frozen", False):
+            _fatal("The Studio stopped because of an unexpected error.\n\n"
+                   f"{exc.__class__.__name__}: {exc}\n\n"
+                   f"Details were saved to:\n{log_path}")
+
+    sys.excepthook = _handle
+    threading.excepthook = (  # type: ignore[assignment]
+        lambda info: _handle(info.exc_type, info.exc_value, info.exc_traceback)
+    )
+    _write(f"--- Studio {VERSION} starting ---\n"
+           f"frozen={getattr(sys, 'frozen', False)} "
+           f"python={sys.version.split()[0]} data_dir={data_dir}")
 
 
 def _fatal(message: str) -> None:

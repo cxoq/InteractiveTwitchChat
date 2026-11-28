@@ -286,12 +286,14 @@ class StudioServer:
 
     async def _post_rule_toggle(self, request: web.Request) -> web.Response:
         payload = await self._json(request)
-        name = str(payload.get("name", ""))
-        if not name:
+        key = str(payload.get("key", "") or "")
+        name = str(payload.get("name", "") or "")
+        if not key and not name:
             return web.json_response(
-                {"ok": False, "error": "missing rule name"}, status=400)
+                {"ok": False, "error": "missing rule key"}, status=400)
         enabled = bool(payload.get("enabled", True))
-        return web.json_response(await self.runtime.set_rule_enabled(name, enabled))
+        return web.json_response(
+            await self.runtime.set_rule_enabled(key, enabled, name))
 
     async def _get_dicts(self, request: web.Request) -> web.Response:
         return web.json_response(self.runtime.dicts_snapshot())

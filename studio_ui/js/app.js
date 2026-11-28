@@ -59,6 +59,8 @@
   var currentPage = "editor";
   var blocklyReady = false;
   var suppressChange = false;
+  var functionSig = "";
+  var toolboxSyncing = false;
   var saveTimer = null;
   var saveSeq = 0;
   var saveBusy = false;
@@ -358,6 +360,24 @@
       : { spacing: 26, length: 2, colour: "#272c33", snap: false };
   }
 
+  function functionsFromData(data) {
+    var packageData = data && (data.workspace || data);
+    var top = packageData && packageData.blocks && packageData.blocks.blocks;
+    if (!top || !top.length) return [];
+    return top.filter(function (block) {
+      return block && block.type === "itc_function";
+    }).map(function (block) {
+      var name = String((block.fields || {}).NAME || "").trim();
+      var params = String((block.fields || {}).PARAMS || "")
+        .split(",").map(function (part) { return part.trim(); })
+        .filter(Boolean);
+      return {
+        name: name, params: params,
+        signature: name + (params.length ? "(" + params.join(", ") + ")" : "()")
+      };
+    }).filter(function (fn) { return !!fn.name; });
+  }
+
   function initBlockly() {
     if (blocklyReady) return;
     if (!S.booted) return;
@@ -369,6 +389,9 @@
     }
     var div = $("#blocklyDiv");
     if (!div) return;
+    // Populate function signatures before loading the workspace; otherwise a
+    // dropdown call block cannot find its function and resets to an empty value.
+    ITC.functions = functionsFromData(S.programData);
     try {
       var ws = window.Blockly.inject(div, {
         renderer: "zelos",
@@ -398,6 +421,7 @@
 
       ws.addChangeListener(onWorkspaceChange);
       blocklyReady = true;
+      syncFunctions(ws, false);
       var loading = $("#blockly-loading");
       if (loading) loading.classList.add("is-hidden");
       applyIssuesCollapse();
@@ -415,8 +439,23 @@
     }
   }
 
+  function syncFunctions(ws, force) {
+    if (!ws || !ITC.readFunctions) return;
+    var list = ITC.readFunctions(ws);
+    var sig = list.map(function (fn) { return fn.signature; }).join("|");
+    ITC.functions = list;
+    ITC.updateCallHints(ws);
+    if (sig === functionSig && !force) return;
+    functionSig = sig;
+    if (!force && typeof ws.updateToolbox === "function") {
+      toolboxSyncing = true;
+      try { ws.updateToolbox(ITC.buildToolbox()); } catch (e) { /* ignore */ }
+      setTimeout(function () { toolboxSyncing = false; }, 0);
+    }
+  }
+
   function onWorkspaceChange(event) {
-    if (suppressChange || !S.booted) return;
+    if (suppressChange || !S.booted || toolboxSyncing) return;
     if (!event) return;
     if (event.isUiEvent) return;
     var type = event.type || "";
@@ -424,6 +463,7 @@
       type === "selected" || type === "click" || type === "drag") {
       return;
     }
+    syncFunctions(workspace(), false);
     txtSaveState("unsaved");
     scheduleSave();
   }
@@ -754,12 +794,12 @@
     "chance from by for with without in on the a an to titled as because " +
     "first role moderator vip subscriber broadcaster regular admin admins " +
     "someone chat always more than less between dict dictionary key keys " +
-    "exists missing default").split(" ");
+    "exists missing default function with params").split(" ");
   var CODE_ACTIONS = ("say send reply respond announce shoutout ban timeout " +
     "unban delete show hide play clear stop switch change set speak wait " +
     "log start draw cancel end add increase decrease do http request give " +
     "run python media video sound audio image text alert source scene " +
-    "variable overlay").split(" ");
+    "variable overlay call").split(" ");
   var CODE_UNITS = ("time winner winners keyword volume percent").split(" ");
   var CODE_WORD_INDEX = {};
   CODE_KEYWORDS.forEach(function (word) { CODE_WORD_INDEX[word] = "tok-keyword"; });
@@ -885,6 +925,7 @@
     'set text ""',
     'clear overlay',
     'stop media',
+    'call "myFunction" with ""',
     'repeat 3 times:',
     'if randomly 50%:',
     'else:'
@@ -896,7 +937,21 @@
     "timeout", "unban", "delete", "play", "show", "hide", "clear", "stop",
     "switch", "change", "set", "speak", "wait", "log", "start", "draw",
     "cancel", "end", "because", "titled", "seconds", "minutes", "dict",
-    "dictionary", "key", "exists", "missing", "default"];
+    "dictionary", "key", "exists", "missing", "default", "function", "with",
+    "call"];
+
+  // Functions declared in the Code editor, so "call" autocompletes real names.
+  function codeFunctionNames() {
+    var area = $("#code-editor");
+    if (!area) return [];
+    var names = [];
+    var re = /^[ \t]*function[ \t]+([A-Za-z_][A-Za-z0-9_]*)/gm;
+    var match;
+    while ((match = re.exec(area.value)) !== null) {
+      if (names.indexOf(match[1]) < 0) names.push(match[1]);
+    }
+    return names;
+  }
 
   var suggestState = { items: [], index: -1, start: 0, end: 0 };
 
@@ -936,6 +991,12 @@
     if (prefix && prefix.length < 2 && !force) { closeSuggestions(); return; }
     var pool = context.indent > 0 ? ACTION_SUGGESTIONS : CONDITION_SUGGESTIONS;
     var matches = [];
+    // Offer the user's own functions while typing inside "call".
+    if (context.indent > 0 && /^call([ \t]+[A-Za-z0-9_]*)?$/i.test(prefix)) {
+      codeFunctionNames().forEach(function (name) {
+        matches.push({ text: "call " + name, kind: "action" });
+      });
+    }
     if (!prefix) {
       if (force) {
         matches = pool.map(function (text) {
@@ -1534,7 +1595,7 @@
     }
 
     var sig = rules.map(function (rule, index) {
-      return (rule.name || "") + "\u0001" + index;
+      return (rule.id || "") + "\u0001" + (rule.name || "") + "\u0001" + index;
     }).join("\u0002");
     var rebuild = sig !== S.ruleSig;
     if (rebuild) {
@@ -1556,7 +1617,7 @@
 
   function ruleRow(rule) {
     var row = el("li", "rule-row");
-    row.setAttribute("data-rule", rule.name || "");
+    row.setAttribute("data-rule", rule.key || rule.name || "");
     var name = el("button", "rule-name", rule.name || t("dash.never"));
     name.type = "button";
     name.title = t("dash.rulesHint");
@@ -1570,7 +1631,7 @@
     input.checked = !!rule.enabled;
     input.setAttribute("aria-label", rule.name || "");
     input.addEventListener("change", function () {
-      toggleRule(rule.name, input.checked, input);
+      toggleRule(rule.key || rule.name, input.checked, input, rule.name);
     });
     label.appendChild(input);
     label.appendChild(el("span", "switch-track"));
@@ -1578,10 +1639,11 @@
     return row;
   }
 
-  function toggleRule(name, enabled, input) {
-    if (!name) return;
+  function toggleRule(key, enabled, input, name) {
+    if (!key) return;
+    name = name || key;
     if (input) input.disabled = true;
-    api("/api/rules/toggle", { method: "POST", body: { name: name, enabled: enabled } })
+    api("/api/rules/toggle", { method: "POST", body: { key: key, name: name, enabled: enabled } })
       .then(function (data) {
         if (data.state) applyState(data.state);
         toast(enabled
@@ -1596,10 +1658,45 @@
   }
 
   function openRuleInEditor(rule) {
+    if (!rule) return;
+    // Code rules point at their source line; never send them to a random block.
+    if (rule.id && rule.id.indexOf("dsl-line-") === 0) {
+      var line = parseInt(rule.id.slice(9), 10) || rule.line || 0;
+      go("code");
+      var attempts = 0;
+      (function focusCode() {
+        var area = $("#code-editor");
+        if (area && area.value) {
+          focusCodeLine(line);
+          return;
+        }
+        if (attempts++ < 20) setTimeout(focusCode, 100);
+      })();
+      return;
+    }
     go("editor");
-    if (!rule || !rule.name) return;
+    // Trust the block id: a stale row from an older program must not jump to an
+    // unrelated block just because its name happens to match another rule.
+    if (rule.id) {
+      var tries = 0;
+      (function focusById() {
+        var done = false;
+        if (blocklyReady && workspace()) {
+          try {
+            done = workspace().getBlockById(rule.id) !== null;
+          } catch (e) { done = false; }
+        }
+        if (done) {
+          focusBlock(rule.id);
+          return;
+        }
+        if (tries++ < 10) setTimeout(focusById, 150);
+      })();
+      return;
+    }
+    if (!rule.name) return;
     var attempts = 0;
-    (function focus() {
+    (function focusByName() {
       var ws = workspace();
       if (blocklyReady && ws) {
         var found = null;
@@ -1617,7 +1714,7 @@
           return;
         }
       }
-      if (attempts++ < 10) setTimeout(focus, 150);
+      if (attempts++ < 10) setTimeout(focusByName, 150);
     })();
   }
 
@@ -1950,18 +2047,30 @@
   /* ------------------------------------------------------------------
      Logs
      ------------------------------------------------------------------ */
+  function nearBottom(host, slack) {
+    if (!host) return true;
+    var gap = host.scrollHeight - host.scrollTop - host.clientHeight;
+    return gap <= (slack == null ? 28 : slack);
+  }
+
   function addLog(entry, options) {
     options = options || {};
     logs.push(entry);
     if (logs.length > MAX_LOGS) logs = logs.slice(logs.length - MAX_LOGS);
     var host = $("#log-console");
     if (!host) return;
+    // Follow new lines only when the reader was already at the bottom.  A
+    // stream of simulated messages must not yank the page back down while the
+    // user is scrolling through older output.
+    var stick = nearBottom(host);
     var row = buildLogRow(entry);
     host.appendChild(row);
     while (host.children.length > MAX_LOGS) host.removeChild(host.firstChild);
     if (options.scroll !== false) {
       var autoscroll = $("#log-autoscroll");
-      if (!autoscroll || autoscroll.checked) host.scrollTop = host.scrollHeight;
+      if ((!autoscroll || autoscroll.checked) && stick) {
+        host.scrollTop = host.scrollHeight;
+      }
     }
     updateLogsEmpty();
   }
@@ -1978,6 +2087,7 @@
   function renderLogs() {
     var host = $("#log-console");
     if (!host) return;
+    var stick = nearBottom(host);
     clear(host);
     logs.forEach(function (entry) {
       var row = buildLogRow(entry);
@@ -1986,7 +2096,10 @@
       }
       host.appendChild(row);
     });
-    host.scrollTop = host.scrollHeight;
+    var autoscroll = $("#log-autoscroll");
+    if (stick && (!autoscroll || autoscroll.checked)) {
+      host.scrollTop = host.scrollHeight;
+    }
     updateLogsEmpty();
   }
 

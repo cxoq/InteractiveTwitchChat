@@ -68,6 +68,8 @@ DEFAULT_UI: dict[str, Any] = {
     # Dashboard preferences (persist across restarts).
     "rulesEnabled": True,
     "disabledRules": [],
+    # Cumulative per-rule fire counts (rule key -> total), kept across sessions.
+    "ruleFires": {},
 }
 
 

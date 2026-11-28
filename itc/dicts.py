@@ -27,6 +27,12 @@ log = logging.getLogger(__name__)
 _TRUE_WORDS = {"true", "yes", "on"}
 _FALSE_WORDS = {"false", "no", "off"}
 
+# A busy channel that stores one entry per viewer would otherwise grow without
+# limit (and write an ever-larger JSON file every few seconds).  Per
+# dictionary we keep the newest MAX_ENTRIES keys and drop the oldest ones;
+# per-viewer counters only need the active chatters anyway.
+MAX_ENTRIES = 5000
+
 
 def coerce_value(raw: Any) -> Any:
     """Turn user input into an int, float, bool or string."""
@@ -170,9 +176,21 @@ class DictStore:
         return {name: len(entries) for name, entries in sorted(self.data.items())}
 
     # -- writes ---------------------------------------------------------
+    def _make_room(self, name: str, entries: dict[str, Any]) -> None:
+        overflow = len(entries) - MAX_ENTRIES
+        if overflow <= 0:
+            return
+        for old_key in list(entries)[:overflow]:
+            del entries[old_key]
+        log.warning(
+            "Dictionary %r reached %d entries; dropped the %d oldest key(s)",
+            name, MAX_ENTRIES, overflow,
+        )
+
     def set(self, name: str, key: str, value: Any) -> Any:
         entries = self.data.setdefault(str(name), {})
         entries[str(key)] = value
+        self._make_room(str(name), entries)
         self._touch()
         return value
 
@@ -182,6 +200,7 @@ class DictStore:
         key = str(key)
         if key not in entries:
             entries[key] = value
+            self._make_room(str(name), entries)
             self._touch()
         return entries[key]
 
@@ -195,6 +214,7 @@ class DictStore:
             current = float(default)
         total = current + float(amount)
         entries[key] = int(total) if float(total).is_integer() else total
+        self._make_room(str(name), entries)
         self._touch()
         return entries[key]
 

@@ -22,6 +22,7 @@
     games: "#a0804c",
     variables: "#a2704c",
     control: "#557396",
+    functions: "#5b7f6a",
     advanced: "#646b77"
   };
   ITC.blockColours = C;
@@ -38,6 +39,7 @@
     games: "#b98538",
     variables: "#b8763f",
     control: "#4f7fb5",
+    functions: "#3f8f62",
     advanced: "#6b7482"
   };
 
@@ -191,6 +193,17 @@
     message1: ITC.t("blk.itc_rule.when"),
     args1: [{ type: "input_value", name: "CONDITION", check: "Condition" }],
     message2: ITC.t("blk.itc_rule.do"),
+    args2: [{ type: "input_statement", name: "DO" }],
+    hat: "cap",
+    deletable: true
+  });
+
+  def("rules", "itc_function", {
+    message0: ITC.t("blk.itc_function.title"),
+    args0: [{ type: "field_input", name: "NAME", text: "greet", spellcheck: false }],
+    message1: ITC.t("blk.itc_function.params"),
+    args1: [{ type: "field_input", name: "PARAMS", text: "message, name", spellcheck: false }],
+    message2: ITC.t("blk.itc_function.do"),
     args2: [{ type: "input_statement", name: "DO" }],
     hat: "cap",
     deletable: true
@@ -769,11 +782,100 @@
     .filter(function (definition) { return !Blockly.Blocks[definition.type]; })
     .map(function (definition) { return definition.type; });
 
+  /* User functions ---------------------------------------------------
+     The call block is built in code (not JSON) because its dropdown must be
+     rebuilt from the function blocks that currently exist on the workspace. */
+  ITC.functions = [];
+
+  ITC.readFunctions = function (workspace) {
+    var found = [];
+    if (!workspace || !workspace.getAllBlocks) return found;
+    workspace.getAllBlocks(false).forEach(function (block) {
+      if (!block || block.type !== "itc_function") return;
+      var name = "";
+      var params = [];
+      try { name = String(block.getFieldValue("NAME") || "").trim(); }
+      catch (e) { name = ""; }
+      try {
+        params = String(block.getFieldValue("PARAMS") || "")
+          .split(",").map(function (part) { return part.trim(); })
+          .filter(Boolean);
+      } catch (e) { params = []; }
+      if (!name) return;
+      found.push({
+        name: name,
+        params: params,
+        signature: name + (params.length ? "(" + params.join(", ") + ")" : "()")
+      });
+    });
+    return found;
+  };
+
+  ITC.functionChoices = function () {
+    var list = ITC.functions || [];
+    if (!list.length) return [[ITC.t("blk.act_call_function.none"), ""]];
+    return list.map(function (fn) { return [fn.signature, fn.name]; });
+  };
+
+  function updateCallHint(block) {
+    if (!block || block.type !== "act_call_function") return;
+    var hint = block.getField("PARAMS_HINT");
+    if (!hint) return;
+    var name = "";
+    try { name = String(block.getFieldValue("FUNC") || ""); } catch (e) { name = ""; }
+    var info = null;
+    (ITC.functions || []).forEach(function (fn) {
+      if (!info && fn.name === name) info = fn;
+    });
+    hint.setValue(info && info.params.length
+      ? info.params.join(", ") : "");
+    // The dropdown was created before the workspace finished loading, so its
+    // cached labels may still say "no functions yet".  Regenerate options and
+    // re-apply the current name now that ITC.functions is populated.
+    var field = block.getField("FUNC");
+    if (field) {
+      field.menuGenerator_ = ITC.functionChoices;
+      if (typeof field.forceRerender === "function") field.forceRerender();
+      if (info && field.getValue() !== name) field.setValue(name);
+    }
+  }
+  ITC.updateCallHints = function (workspace) {
+    if (!workspace || !workspace.getAllBlocks) return;
+    workspace.getAllBlocks(false).forEach(updateCallHint);
+  };
+
+  Blockly.Blocks["act_call_function"] = {
+    init: function () {
+      var block = this;
+      var dropdown = new Blockly.FieldDropdown(ITC.functionChoices);
+      dropdown.setValidator(function (value) {
+        setTimeout(function () { updateCallHint(block); }, 0);
+        return value;
+      });
+      this.appendDummyInput()
+        .appendField(ITC.t("blk.act_call_function.title")
+          .replace("%1", "").trim())
+        .appendField(dropdown, "FUNC")
+        .appendField(new Blockly.FieldLabel("", "itc-fn-params"), "PARAMS_HINT");
+      this.appendDummyInput()
+        .appendField(ITC.t("blk.act_call_function.args")
+          .replace("%1", "").trim())
+        .appendField(new Blockly.FieldTextInput("", function (value) {
+          return value;
+        }), "ARGS");
+      this.setPreviousStatement(true, null);
+      this.setNextStatement(true, null);
+      this.setStyle("itc_functions");
+      this.setTooltip(ITC.t("tip.act_call_function"));
+      setTimeout(function () { updateCallHint(block); }, 0);
+    }
+  };
+
   /* ------------------------------------------------------------------
      Toolbox and block catalog
      ------------------------------------------------------------------ */
   var CATALOG = [
-    ["rules", ["itc_rule"]],
+    ["rules", ["itc_rule", "itc_function", "act_call_function"]],
     ["conditions", ["cond_always", "cond_contains", "cond_from_user", "cond_command",
       "cond_role", "cond_first_message", "cond_length", "cond_nth", "cond_random",
       "cond_burst", "cond_cooldown", "cond_once", "cond_var", "cond_dict",
@@ -829,7 +931,14 @@
               }
             }
           }
-        }];
+        }, { kind: "block", type: "itc_function" }];
+        (ITC.functions || []).forEach(function (fn) {
+          blocks.push({
+            kind: "block",
+            type: "act_call_function",
+            fields: { FUNC: fn.name }
+          });
+        });
       }
       if (index > 0) contents.push({ kind: "sep" });
       contents.push({

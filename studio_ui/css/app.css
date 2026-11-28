@@ -123,7 +123,7 @@ button { cursor: pointer; }
 /* UI icons are 20px. Blockly's own <svg> elements (canvas, flyout, bubbles)
    must keep the sizes Blockly gives them — the flyout is an <svg> too, and a
    fixed 20px size made every category open an invisible 20px flyout. */
-svg:not(.blocklySvg):not(.blocklyFlyout):not(.blocklyBubbleCanvas) {
+svg:not(.blocklySvg):not(.blocklyFlyout):not(.blocklyFlyoutScrollbar):not(.blocklyBubbleCanvas) {
   width: 20px;
   height: 20px;
   flex: none;
@@ -137,7 +137,10 @@ svg.blocklyBubbleCanvas {
   flex: initial;
 }
 
-svg.blocklyFlyout {
+/* The flyout's scrollbar is a separate SVG.  Without this it inherited the
+   20×20 UI-icon rule, so it sat at the top and vanished while scrolling. */
+svg.blocklyFlyout,
+svg.blocklyFlyoutScrollbar {
   flex: initial;
 }
 
@@ -441,6 +444,7 @@ svg.blocklyFlyout {
   display: none;
   height: 100%;
   overflow: auto;
+  overflow-anchor: none;
   padding: 20px 22px 28px;
 }
 
@@ -1101,6 +1105,9 @@ svg.blocklyFlyout {
   min-height: 300px;
   max-height: calc(100vh - 300px);
   overflow: auto;
+  /* New activity is prepended; browser scroll anchoring otherwise pins the
+     view to the old bottom and makes it impossible to scroll back up. */
+  overflow-anchor: none;
   padding: 6px 0;
 }
 
@@ -1319,6 +1326,7 @@ svg.blocklyFlyout {
   height: calc(100vh - 210px);
   min-height: 240px;
   overflow: auto;
+  overflow-anchor: none;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;

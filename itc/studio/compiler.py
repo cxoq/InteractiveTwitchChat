@@ -54,6 +54,7 @@ from ..triggers import (
 )
 from .extras import (
     AlwaysTrigger,
+    CallUserFunctionAction,
     CancelRaffleAction,
     ChangeVariableAction,
     ChatCommandTrigger,
@@ -79,7 +80,9 @@ from .extras import (
     StartPollAction,
     StartRaffleAction,
     StopMediaAction,
+    UserFunctionAction,
     VariableCompareTrigger,
+    split_call_args,
 )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -193,24 +196,31 @@ class ProgramCompiler:
     def __init__(self, bot: "InteractiveBot") -> None:
         self.bot = bot
         self.program = CompiledProgram()
+        self.functions: dict[str, UserFunctionAction] = {}
 
     # ------------------------------------------------------------------
     def compile(self, workspace: dict[str, Any] | None) -> CompiledProgram:
         self.program = CompiledProgram()
+        self.functions = {}
         workspace = _normalise_workspace(workspace)
         blocks_root = (workspace.get("blocks") or {})
         top_blocks = blocks_root.get("blocks") or []
         if not isinstance(top_blocks, list):
             top_blocks = []
 
+        self._collect_functions(top_blocks)
+
         used_names: set[str] = set()
         for index, block in enumerate(top_blocks, start=1):
             if not isinstance(block, dict):
                 continue
+            if block.get("type") == "itc_function":
+                continue
             if block.get("type") != "itc_rule":
                 self._issue(
                     "warning", "top_level_block", block,
-                    "Only rule blocks can sit on the workspace background.",
+                    "Only rule and function blocks can sit on the workspace "
+                    "background.",
                 )
                 continue
             try:
@@ -227,6 +237,65 @@ class ProgramCompiler:
                 })
 
         return self.program
+
+    # ------------------------------------------------------------------
+    def _collect_functions(self, top_blocks: list[Any]) -> None:
+        """Register function signatures first, then compile their bodies.
+
+        Two passes let a function call another one that sits later on the
+        workspace, mirroring the simple-language compiler.
+        """
+        pending: list[tuple[dict[str, Any], UserFunctionAction]] = []
+        seen: set[str] = set()
+        for block in top_blocks:
+            if not isinstance(block, dict) or block.get("type") != "itc_function":
+                continue
+            try:
+                raw_name = _required_text(block, "NAME", "Function name").strip()
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", raw_name):
+                    raise BlockError(
+                        "bad_function_name",
+                        "Function names may only use letters, numbers and _.",
+                        block)
+                key = raw_name.lower()
+                if key in seen:
+                    raise BlockError(
+                        "duplicate_function",
+                        f"A function named '{raw_name}' already exists.", block)
+                params = split_call_args(_text(block, "PARAMS"))
+                clean: list[str] = []
+                for param in params:
+                    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", param):
+                        raise BlockError(
+                            "bad_parameter",
+                            f"'{param}' is not a valid parameter name.", block)
+                    if param.lower() in {item.lower() for item in clean}:
+                        raise BlockError(
+                            "duplicate_parameter",
+                            f"The parameter '{param}' is listed twice.", block)
+                    clean.append(param)
+            except BlockError as exc:
+                self._issue("error", exc.code, block, str(exc), exc.params)
+                continue
+            seen.add(key)
+            function = UserFunctionAction(raw_name, clean, None)
+            self.functions[key] = function
+            pending.append((block, function))
+
+        for block, function in pending:
+            body_block = _nested(block, "DO")
+            if body_block is None:
+                self._issue("error", "empty_function", block,
+                            "Add at least one action to this function.")
+                continue
+            try:
+                function.body = self._compile_statements(body_block)
+            except BlockError as exc:
+                self._issue("error", exc.code, block, str(exc), exc.params)
+                continue
+            if function.body is None:
+                self._issue("error", "empty_function", block,
+                            "Add at least one action to this function.")
 
     # ------------------------------------------------------------------
     def _compile_rule(self, block: dict[str, Any], index: int,
@@ -630,6 +699,25 @@ class ProgramCompiler:
                 raise BlockError("no_actions",
                                  "The random block needs at least one branch.", block)
             return RandomBranchAction(first, second)
+        if block_type == "act_call_function":
+            raw_name = _required_text(block, "FUNC", "Function").strip()
+            function = self.functions.get(raw_name.lower())
+            if function is None:
+                raise BlockError(
+                    "unknown_function",
+                    f"There is no function named '{raw_name}'. Add a function "
+                    "block with that name first.",
+                    block, {"name": raw_name})
+            args = split_call_args(_text(block, "ARGS"))
+            if len(args) != len(function.params):
+                raise BlockError(
+                    "bad_call_args",
+                    f"'{raw_name}' expects {len(function.params)} argument(s), "
+                    f"but got {len(args)}.",
+                    block,
+                    {"name": raw_name, "expected": len(function.params),
+                     "got": len(args)})
+            return CallUserFunctionAction(function, args)
 
         raise BlockError("unknown_action",
                          f"Unknown action block '{block_type}'.", block)

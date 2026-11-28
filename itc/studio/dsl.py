@@ -72,6 +72,7 @@ from ..triggers import (
 from .compiler import CompiledProgram, Issue
 from .extras import (
     AlwaysTrigger,
+    CallUserFunctionAction,
     CancelRaffleAction,
     ChangeVariableAction,
     ChatCommandTrigger,
@@ -94,7 +95,9 @@ from .extras import (
     StartPollAction,
     StartRaffleAction,
     StopMediaAction,
+    UserFunctionAction,
     VariableCompareTrigger,
+    split_call_args,
 )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -591,9 +594,15 @@ def _read_reason(cursor: _Cursor) -> str:
     return "Chat chaos"
 
 
-def _parse_action(text: str, bot: "InteractiveBot") -> Action:
+def _parse_action(text: str, bot: "InteractiveBot",
+                  functions: dict[str, UserFunctionAction] | None = None
+                  ) -> Action:
     cursor = _Cursor(_tokenise(text))
     first = cursor.word()
+
+    if first in ("call", "run") or (first == "do"
+                                    and cursor.peek_word(1) != "send"):
+        return _parse_function_call(text, functions or {}, first)
 
     if first in ("reply", "respond"):
         cursor.accept(first)
@@ -780,6 +789,41 @@ def _parse_action(text: str, bot: "InteractiveBot") -> Action:
     raise DslError("bad_action",
                    "I do not know this action. Check the code guide.",
                    params={"value": text})
+
+
+_CALL_RE = re.compile(
+    r"^(?:call|run|do)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.*)$", re.I)
+
+
+def _parse_function_call(text: str,
+                         functions: dict[str, UserFunctionAction],
+                         verb: str) -> Action:
+    match = _CALL_RE.match(text.strip())
+    if not match:
+        raise DslError("bad_call",
+                       "Write 'call name with value, value' here.")
+    name = match.group(1)
+    rest = match.group(2).strip()
+    if rest.lower().startswith("with "):
+        rest = rest[5:].strip()
+    function = functions.get(name.lower())
+    if function is None:
+        raise DslError(
+            "unknown_function",
+            f"There is no function named '{name}'. Define it first with "
+            f"'function {name} with ...'.",
+            params={"name": name},
+        )
+    args = split_call_args(rest)
+    if len(args) != len(function.params):
+        raise DslError(
+            "bad_call_args",
+            f"'{name}' expects {len(function.params)} argument(s), "
+            f"but got {len(args)}.",
+            params={"name": name, "expected": len(function.params),
+                    "got": len(args)},
+        )
+    return CallUserFunctionAction(function, args)
 
 
 def _parse_show(cursor: _Cursor) -> Action:
@@ -1059,8 +1103,10 @@ def _next_indent(lines: list[_Line], start: int, parent: int) -> int | None:
 
 
 def _compile_block(lines: list[_Line], start: int, indent: int,
-                   bot: "InteractiveBot", program: CompiledProgram
+                   bot: "InteractiveBot", program: CompiledProgram,
+                   functions: dict[str, UserFunctionAction] | None = None
                    ) -> tuple[Action | None, int]:
+    functions = functions or {}
     actions: list[Action] = []
     index = start
     while index < len(lines):
@@ -1096,7 +1142,7 @@ def _compile_block(lines: list[_Line], start: int, indent: int,
                 index += 1
                 continue
             inner, index = _compile_block(
-                lines, index + 1, child_indent, bot, program)
+                lines, index + 1, child_indent, bot, program, functions)
             if inner is None:
                 program.issues.append(Issue(
                     "error", "dsl_empty_block",
@@ -1126,7 +1172,7 @@ def _compile_block(lines: list[_Line], start: int, indent: int,
                 index += 1
                 continue
             then_action, index = _compile_block(
-                lines, index + 1, child_indent, bot, program)
+                lines, index + 1, child_indent, bot, program, functions)
             else_action = None
             saw_else = (index < len(lines)
                         and lines[index].indent == indent
@@ -1141,7 +1187,7 @@ def _compile_block(lines: list[_Line], start: int, indent: int,
                         line=entry.number))
                 else:
                     else_action, index = _compile_block(
-                        lines, index, else_indent, bot, program)
+                        lines, index, else_indent, bot, program, functions)
             if then_action is None and else_action is None:
                 program.issues.append(Issue(
                     "error", "dsl_empty_block",
@@ -1160,7 +1206,7 @@ def _compile_block(lines: list[_Line], start: int, indent: int,
             index += 1
             continue
         try:
-            action = _parse_action(entry.text, bot)
+            action = _parse_action(entry.text, bot, functions)
         except DslError as exc:
             program.issues.append(Issue(
                 "error", "dsl_" + exc.code, message=str(exc),
@@ -1226,15 +1272,105 @@ def _count_actions(action: Action) -> int:
     return 1
 
 
+_FUNCTION_RE = re.compile(
+    r"^function\s+([A-Za-z_][A-Za-z0-9_]*)\s*"
+    r"(?:with\s+(.+)|(?:\((.*)\)))?\s*$", re.I | re.S)
+
+
+def _parse_function_header(text: str) -> tuple[str, list[str]]:
+    match = _FUNCTION_RE.match(text.strip())
+    if not match:
+        raise DslError(
+            "bad_function",
+            "Write 'function name with parameter, parameter' here.")
+    name = match.group(1)
+    raw = (match.group(2) if match.group(2) is not None
+           else match.group(3) or "").strip()
+    params = split_call_args(raw)
+    clean: list[str] = []
+    for param in params:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", param):
+            raise DslError(
+                "bad_parameter",
+                f"'{param}' is not a valid parameter name.",
+                params={"value": param})
+        if param.lower() in {item.lower() for item in clean}:
+            raise DslError(
+                "duplicate_parameter",
+                f"The parameter '{param}' is listed twice.",
+                params={"value": param})
+        clean.append(param)
+    return name, clean
+
+
 def compile_dsl(bot: "InteractiveBot", source: str) -> CompiledProgram:
     """Compile the simple rule language into the same ``Rule`` objects."""
     program = CompiledProgram()
     lines = _prepare(source)
     used_names: set[str] = set()
+    functions: dict[str, UserFunctionAction] = {}
+    consumed: set[int] = set()
+    headers: dict[int, tuple[str, list[str], int, int, int]] = {}
+
+    # Pass 1: collect every function header, so rules (and other functions)
+    # may call functions that are defined further down in the file.
+    index = 0
+    while index < len(lines):
+        entry = lines[index]
+        if entry.indent == 0 and entry.text.lower().startswith("function "):
+            body_end = index + 1
+            while body_end < len(lines) and lines[body_end].indent > 0:
+                body_end += 1
+            consumed.update(range(index, body_end))
+            try:
+                name, params = _parse_function_header(entry.text)
+            except DslError as exc:
+                program.issues.append(Issue(
+                    "error", "dsl_" + exc.code, message=str(exc),
+                    line=entry.number, params=exc.params,
+                    block_id=f"dsl-line-{entry.number}"))
+                index = body_end
+                continue
+            if name.lower() in headers:
+                program.issues.append(Issue(
+                    "error", "dsl_duplicate_function",
+                    message=f"A function named '{name}' already exists.",
+                    line=entry.number, block_id=f"dsl-line-{entry.number}"))
+                index = body_end
+                continue
+            body_indent = _next_indent(lines, index + 1, 0)
+            if body_indent is None:
+                program.issues.append(Issue(
+                    "error", "dsl_empty_function",
+                    message="Add at least one indented action to this function.",
+                    line=entry.number, block_id=f"dsl-line-{entry.number}"))
+                index = body_end
+                continue
+            headers[index] = (name, params, index + 1, body_indent,
+                              entry.number)
+            index = body_end
+            continue
+        index += 1
+
+    # Pass 2: compile the bodies.  All headers exist now, so calls can resolve.
+    for start, (name, params, body_start, body_indent, line_no) in headers.items():
+        action, _ = _compile_block(
+            lines, body_start, body_indent, bot, program, functions)
+        if action is None:
+            program.issues.append(Issue(
+                "error", "dsl_empty_function",
+                message="Add at least one indented action to this function.",
+                line=line_no, block_id=f"dsl-line-{line_no}"))
+            continue
+        functions[name.lower()] = UserFunctionAction(name, params, action)
+
+    # Pass 3: rules.
     index = 0
     rule_number = 0
-
     while index < len(lines):
+        if index in consumed:
+            index += 1
+            continue
         entry = lines[index]
         if entry.indent > 0:
             program.issues.append(Issue(
@@ -1262,7 +1398,7 @@ def compile_dsl(bot: "InteractiveBot", source: str) -> CompiledProgram:
             index += 1
             continue
         action, next_index = _compile_block(
-            lines, index + 1, body_indent, bot, program)
+            lines, index + 1, body_indent, bot, program, functions)
         if action is None:
             program.issues.append(Issue(
                 "error", "dsl_no_actions",
@@ -1289,7 +1425,6 @@ def compile_dsl(bot: "InteractiveBot", source: str) -> CompiledProgram:
         index = next_index
 
     return program
-
 
 def _rule_name(header: str, number: int) -> str:
     name = re.sub(r"^when\s+", "", header, flags=re.I).strip()
@@ -1372,6 +1507,17 @@ when command "!roll" for admins
 when command "!fact" for admins
     send http get "https://catfact.ninja/fact" saving result in "fact"
     say "Fact: {fact}"
+""",
+    "functions": """\
+# Reusable function: greet a viewer by name
+function welcome with text, who
+    reply "{text}, {who}!"
+
+when command "!hello"
+    call welcome with "Hello", "{name}"
+
+when first message
+    call welcome with "Welcome aboard", "{name}"
 """,
 }
 

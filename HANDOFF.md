@@ -347,11 +347,89 @@ Yapıldı:
   eklendi; `/api/dicts` → `{ok:true, summary:{}}`.
 
 **Bilinen açıklar / riskler (bu tur):**
-- Dict kayıtlarında üst sınır/TTL yok; çok uzun süre çalışan yayında sözlük
-  büyüyebilir (`entries(limit=…)` yalnızca okuma tarafını sınırlar).
-- Kural tercihleri **ada** göre saklanır; iki kural aynı adı taşırsa ikisi de
-  aynı anahtarı paylaşır.
-- `fires` sayacı bot oturumu boyunca artar; yeniden başlatmada sıfırlanır.
+- ~~Dict kayıtlarında üst sınır/TTL yok; çok uzun süre çalışan yayında sözlük
+  büyüyebilir (`entries(limit=…)` yalnızca okuma tarafını sınırlar).~~
+  → §2.8'de düzeltildi (`MAX_ENTRIES`).
+- ~~Kural tercihleri **ada** göre saklanır; iki kural aynı adı taşırsa ikisi de
+  aynı anahtarı paylaşır.~~ → §2.8'de kararlı anahtara çevrildi.
+- ~~`fires` sayacı bot oturumu boyunca artar; yeniden başlatmada sıfırlanır.~~
+  → §2.8'de kalıcı toplama çevrildi.
+
+---
+
+### 2.8 Bu tur — Fonksiyonlar, kısmi kayıt, kararlı kural anahtarları, exe (2026-11-28)
+
+Kullanıcı isteği: Dashboard simülasyonunda otomatik aşağı kaydırma; Code/Blocks
+için **fonksiyon** desteği (isim + parametreler blokta görünsün); en son
+düzenlenen sekmenin kuralları etkin olsun ve tek hata tüm sekmeyi kapatmasın;
+silinen kurallar dashboard'da kalmasın, tıklayınca ilgisiz blok açılmasın;
+palet kaydırma çubuğu hep üstte kalmasın; DougDoug/market analizi; dist exe'nin
+klasörden açılmama sorunu.
+
+Yapıldı:
+
+1. ✅ **Dashboard otomatik kaydırma.** Feed "kullanıcı en alttaysa yapış" mantığı
+   kullanır; yukarı kaydırınca yeni mesaj sayfayı aşağı zorlamaz
+   (`overflow-anchor` + mesafe kontrolü). Simülasyon ve canlı akış aynı.
+2. ✅ **Fonksiyonlar (Code + Blocks).**
+   - DSL: `function ad with p1, p2` **veya** `function ad(p1, p2)`; gövde
+     girintili. Çağrı: `call ad with "a", "b"` **veya** `call ad("a", "b")`.
+     Parametreler gövdede `{p1}` olarak kullanılır. İleri referans serbest
+     (fonksiyonlar 3 geçişte toplanır). Ayrıştırıcı: `itc/studio/dsl.py`.
+   - Python: `UserFunctionAction` (tanım) + `CallUserFunctionAction` (çağrı);
+     `_SafeDict`/`ctx.extra` ile parametreler render edilir. `bot.functions`
+     kaydı çağrı anında çözülür.
+   - Blocks: `fn_def` (ad + parametre alanları) ve `fn_call` blokları; çağrı
+     bloğunun açılır listesi gerçek fonksiyon adlarını gösterir, seçilince
+     **parametre sayısı kadar giriş** üretir (`FieldLabel`/dinamik giriş).
+     Derleyici: `itc/studio/compiler.py`; iki geçişli fonksiyon toplama.
+   - Code sayfası: `function`, `with`, `params`, `call` renklendirme/otomatik
+     tamamlama; `call ` yazınca kullanıcının fonksiyon adları önerilir
+     (`codeFunctionNames()`). "Examples" menüsüne `functions` örneği eklendi.
+   - `docs/index.html`: EN/TR "Functions" bölümü + iki yazım biçimi, ileri
+     referans ve blok davranışı belgelendi. `docs/` "Reading errors" metni
+     kısmi kayıt davranışına göre güncellendi.
+3. ✅ **Kısmi kayıt / etkin kural kaynağı.**
+   - `POST /api/program` ve `POST /api/code` hatalı kuralı atlar, **geçerli
+     kuralları uygular** (`_apply_compiled`); tek hata sekmenin tamamını
+     kapatmaz. Hata listesi yine UI'da gösterilir. Son düzenlenen sekme
+     (`program.json.meta.mode`) etkin kaynaktır.
+   - Silinen kurallar: kayıt sonrası `_remember_program` + `_rule_rows`
+     canlı bot yoksa derlenmiş programı kullanır; eski kural listesi kalmaz.
+     Code kuralları tıklanınca satırına gider (`dsl-line-N`), bloklara değil.
+4. ✅ **Kararlı kural anahtarları.** `_rule_keys()`: Blocks için
+   `block:<block_id>` (düzenlemede korunur), Code için `<ad>#<sıra>`. Dashboard
+   switch'i `key` gönderir; iki aynı adlı kural artık birlikte açılıp
+   kapanmaz. Eski `disabledRules` düz adları geriye uyumlu okunur.
+5. ✅ **Kalıcı `fires`.** `ui.json.ruleFires` anahtar→toplam. Oturum sayacı bot
+   durunca/yeniden derlenince `_commit_rule_fires()` ile toplama eklenir;
+   dashboard kümülatif gösterir.
+6. ✅ **Dict üst sınırı.** `itc/dicts.py` `MAX_ENTRIES = 5000`; aşılırsa en eski
+   anahtarlar atılır ve `WARNING` loglanır (`set`/`set_default`/`increment`).
+   Yeni testler: `tests/test_studio_rules.py`.
+7. ✅ **Analiz dosyaları.** `DougDougAnalysis.txt` (225 video, TR; her video için
+   tek cümle konu + bir paragraf uygulanabilirlik; sonunda eksik gimmick'ler
+   için modül/blok/DSL listesi ve İngilizce geliştirici prompt'u) ve
+   `MarketAnalysis.txt` (TR; konumlandırma, tek seferlik+abonelik önerisi, pazar
+   boşluğu, korsanlık önleme mimarisi, 90 günlük plan). İkisi de `.gitignore`
+   içinde, repoya girmez.
+8. ✅ **Exe açılmama teşhisi + sertleştirme.** Klasör exe'si headless modda
+   sorunsuz çalışıyordu; sessiz çıkış ihtimallerine karşı:
+   - `logs/startup-error.log` + `sys.excepthook`/`threading.excepthook`: donmuş
+     pencere uygulamasında beklenmedik hata artık dosyaya yazılır ve
+     `MessageBox` ile gösterilir (200 KB'da sıfırlanır).
+   - `webview.create_window` da `try` içine alındı; native pencere hatası
+     tarayıcı moduna düşer.
+   - `_hold_open()`: app-mode tarayıcı 4 sn içinde kapanırsa (kilitli profil,
+     ikinci örnek) normal tarayıcıda açıp sunucuyu ayakta tutar; eskiden süreç
+     sessizce kapanıyordu.
+   - `build_exe.bat` ile onedir exe + zip yeniden üretildi ve taşınabilirlik
+     (başka klasöre kopyalayıp headless çalıştırma) doğrulandı.
+
+**Doğrulama:** `unittest discover -s tests -q` → **78 test geçti**;
+`node --check` (app.js / blocks.js / i18n.js / docs.js) temiz; headless sunucu
+smoke (`/api/state`, `POST /api/rules/toggle` key ile) 200; frozen exe smoke
+aşağıda §9'da.
 
 ---
 
@@ -692,8 +770,15 @@ node --check studio_ui/js/i18n.js
   InteractiveTwitchChat.spec` → PowerShell ile
   `dist\InteractiveTwitchChat.zip`.
 * Native pencere: pywebview `storage_path=%APPDATA%/InteractiveTwitchChat/webview`;
-  başarısız olursa `_browser_fallback` (Edge/Chrome `--app`, sonra normal
-  tarayıcı). Veri klasörü aynı; pencere kapanınca bot durur.
+  `create_window`/`start` dahil her hata `_browser_fallback`'e düşer
+  (Edge/Chrome `--app`, sonra normal tarayıcı). App-mode pencere 4 sn içinde
+  kapanırsa `_hold_open()` normal tarayıcıyı açar ve sunucuyu ayakta tutar.
+  Veri klasörü aynı; pencere kapanınca bot durur.
+* **Sessiz çıkış teşhisi:** `_install_crash_logging()` her açılışta
+  `%APPDATA%/InteractiveTwitchChat/logs/startup-error.log` dosyasına
+  sürüm/donmuş bilgisini yazar; yakalanmamış hata (ana veya thread) traceback'i
+  aynı dosyaya düşer ve donmuş modda `MessageBox` gösterilir. "Exe açılmıyor"
+  diyen kullanıcıdan bu dosya istenmeli.
 * Donmuş modda `itc/studio/paths.py` `sys._MEIPASS` kullanır; asset yolları
   buna göre çözülür. `multiprocessing.freeze_support()` `app.py`'de var.
 
@@ -714,8 +799,10 @@ node --check studio_ui/js/i18n.js
   derleyici `None` kabul eder.
 * `itc_rule` blokları **yalnızca kök seviyededir**; birbirine `next` ile
   bağlanmamalı (derleyici sadece kök blokları gezer).
-* Sunucuda `POST /api/program` programı her zaman kaydeder; hata varsa **kural
-  uygulanmaz** (`applied:false`). Arayüz bunu ayırt etmeli.
+* Sunucuda `POST /api/program` / `POST /api/code` programı **her zaman
+  kaydeder** ve hatalı kayıtları atlayıp geçerli kuralları yine uygular
+  (`_apply_compiled`). Arayüz `errors[]` ile hangi kuralın atlandığını gösterir;
+  tek hata tüm sekmeyi devre dışı bırakmaz.
 * `runtime.state()` her 2 saniyede SSE ile yayınlanır; arayüz aynı değerleri
   tekrar tekrar toast'a çevirmemeli.
 * Windows'ta `os.startfile` kullanılır; tarayıcı profil klasörü
@@ -732,15 +819,17 @@ node --check studio_ui/js/i18n.js
   `.gitignore`'da; asla commit edilmemeli.
 * `itc/bot.py` sonunda log mesajında emoji var ("Goodbye 👋") — bu **uygulama
   arayüzü değil**, mevcut kod; dokunmaya gerek yok. Arayüzde emoji kullanılmaz.
-* **Dict'ler sınırsızdır.** `dicts.json` yalnızca `clear` ile temizlenir; mesaj
-  sayısına oranlı büyüme gösteren kullanım için (ör. her kullanıcıya kayıt)
-  düzenli temizlik/TTL gerekir. Şimdilik dashboard'daki tek sözlük/tümü temizle
-  yeterli — otomatik TTL bilinçli olarak eklenmedi.
-* **Kural tercihleri ada göre saklanır** (`ui.json.disabledRules`). Kural
-  yeniden adlandırılırsa eski tercih öksüz kalır ve yeni ad varsayılan
-  açık başlar; kural kimliği (id) ileride kararlı anahtara çevrilebilir.
-* `rules[].fires` **oturumluktur** (bellekte sayılır); sunucu yeniden
-  başlayınca sıfırlanır, kalıcı analitik değildir.
+* **Dict'ler üst sınırlıdır.** Bir sözlük `MAX_ENTRIES = 5000` kaydı aşınca en
+  eski anahtarlar atılır (loglanır); TTL yoktur, dashboard'daki tek sözlük/tümü
+  temizle hâlâ geçerli. Sınıra ulaşan sözlükte eski izleyicilerin kaydı
+  kaybolabilir — TTL istenirse değerleri `{v, t}` sarmalına çevirmek gerekir.
+* **Kural tercihleri kararlı anahtarla saklanır** (`ui.json.disabledRules`):
+  `block:<block_id>` veya `code:<ad>#<sıra>`. Eski düz adlar geriye uyumlu
+  okunur; bir kuralı yeniden adlandırmak Blocks'ta tercihi bozmaz.
+* `rules[].fires` dashboard'da **kümülatiftir** (`ui.json.ruleFires`); bot
+  durunca/yeniden derlenince oturum sayacı toplama eklenir. Uygulama çökerse o
+  oturumun sayacı yazılmamış olabilir (2 sn'lik state döngüsü değil, kapanış
+  yazar).
 * Preset'ler görsel editöre eklenirken blok id'leri yeniden yazılır ve yeni
   `itc_rule` kökleri mevcutların altına kaydırılır; aynı bloğu iki kez eklemek
   kopya kural üretir (bilinçli, kullanıcı kararı).

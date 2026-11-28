@@ -283,7 +283,7 @@
     "toolbox.advanced": "Advanced",
 
     "toast.saved": "Program saved",
-    "toast.savedWithIssues": "Saved with {n} issue(s). Fix them to apply the rules.",
+    "toast.savedWithIssues": "Saved with {n} issue(s). Valid rules are still applied.",
     "toast.saveFailed": "Could not save: {error}",
     "toast.validated": "Program is valid — {n} rules",
     "toast.validatedIssues": "Found {n} issue(s)",
@@ -312,6 +312,7 @@
     "code.ex.poll": "Poll",
     "code.ex.first": "First message",
     "code.ex.blocks": "Repeat and if",
+    "code.ex.functions": "Functions",
     "code.ex.http": "HTTP request",
     "code.ex.word_budget": "Word budget",
     "code.ex.loyalty_points": "Loyalty points",
@@ -345,7 +346,7 @@
     "code.confirmExample": "Replace the current source with this example?",
     "code.confirmBlocks": "Switch to the block editor? Your simple-language program is kept and can be reopened from this page.",
     "code.saved": "Saved and applied to the bot",
-    "code.savedIssues": "Saved, but {n} issues must be fixed before it runs",
+    "code.savedIssues": "Saved with {n} issue(s). Valid rules are still applied.",
     "code.switchedBlocks": "Switched to the block editor",
     "code.switchedBlocksIssues": "Switched to blocks, but some issues need fixing",
     "code.guideOpened": "Guide opened in your browser",
@@ -454,6 +455,12 @@
     "blk.itc_rule.title": "rule %1",
     "blk.itc_rule.when": "when %1",
     "blk.itc_rule.do": "do %1",
+    "blk.itc_function.title": "function %1",
+    "blk.itc_function.params": "parameters %1",
+    "blk.itc_function.do": "do %1",
+    "blk.act_call_function.title": "call %1",
+    "blk.act_call_function.args": "with args %1",
+    "blk.act_call_function.none": "(no functions yet)",
 
     "blk.cond_always.title": "every message",
     "blk.cond_contains.title": "message %1 %2",
@@ -595,7 +602,9 @@
     "tip.act_print_code": "Escape hatch: runs Python inside the rule. Use with trusted code only.",
     "tip.act_if": "Runs the “do” actions when the condition matches.",
     "tip.act_repeat": "Repeats the inner actions a fixed number of times.",
-    "tip.act_random_branch": "Picks one of two action lists at random."
+    "tip.act_random_branch": "Picks one of two action lists at random.",
+    "tip.itc_function": "Define a reusable function. Separate parameters with commas; use them in the body as {name}.",
+    "tip.act_call_function": "Run a function you defined. Pass arguments in the same order as its parameters."
   };
 
   var tr = {
@@ -872,7 +881,7 @@
     "toolbox.advanced": "Gelişmiş",
 
     "toast.saved": "Program kaydedildi",
-    "toast.savedWithIssues": "{n} sorunla kaydedildi. Kuralların uygulanması için bunları düzeltin.",
+    "toast.savedWithIssues": "{n} sorunla kaydedildi. Geçerli kurallar yine de uygulanıyor.",
     "toast.saveFailed": "Kaydedilemedi: {error}",
     "toast.validated": "Program geçerli — {n} kural",
     "toast.validatedIssues": "{n} sorun bulundu",
@@ -901,6 +910,7 @@
     "code.ex.poll": "Anket",
     "code.ex.first": "İlk mesaj",
     "code.ex.blocks": "Tekrar ve koşul",
+    "code.ex.functions": "Fonksiyonlar",
     "code.ex.http": "HTTP isteği",
     "code.ex.word_budget": "Kelime bütçesi",
     "code.ex.loyalty_points": "Sadakat puanı",
@@ -934,7 +944,7 @@
     "code.confirmExample": "Mevcut kaynak bu örnekle değiştirilsin mi?",
     "code.confirmBlocks": "Blok editörüne geçilsin mi? Basit dil programınız korunur ve bu sayfadan yeniden açılabilir.",
     "code.saved": "Kaydedildi ve bota uygulandı",
-    "code.savedIssues": "Kaydedildi ancak çalışması için {n} sorun düzeltilmeli",
+    "code.savedIssues": "{n} sorunla kaydedildi. Geçerli kurallar yine de uygulanıyor.",
     "code.switchedBlocks": "Blok editörüne geçildi",
     "code.switchedBlocksIssues": "Bloklara geçildi ancak bazı sorunlar düzeltilmeli",
     "code.guideOpened": "Kılavuz tarayıcınızda açıldı",
@@ -1042,6 +1052,12 @@
     "blk.itc_rule.title": "%1 kuralı",
     "blk.itc_rule.when": "iken %1",
     "blk.itc_rule.do": "yap %1",
+    "blk.itc_function.title": "%1 fonksiyonu",
+    "blk.itc_function.params": "parametreler %1",
+    "blk.itc_function.do": "yap %1",
+    "blk.act_call_function.title": "%1 fonksiyonunu çağır",
+    "blk.act_call_function.args": "argümanlar %1",
+    "blk.act_call_function.none": "(henüz fonksiyon yok)",
 
     "blk.cond_always.title": "her mesajda",
     "blk.cond_contains.title": "mesaj %1 %2",
@@ -1183,7 +1199,9 @@
     "tip.act_print_code": "Kaçış kapısı: kural içinde Python çalıştırır. Yalnızca güvenilir kod kullanın.",
     "tip.act_if": "Koşul eşleştiğinde “yap” eylemlerini çalıştırır.",
     "tip.act_repeat": "İç eylemleri belirli sayıda tekrarlar.",
-    "tip.act_random_branch": "İki eylem listesinden birini rastgele seçer."
+    "tip.act_random_branch": "İki eylem listesinden birini rastgele seçer.",
+    "tip.itc_function": "Tekrar kullanılabilir bir fonksiyon tanımlar. Parametreleri virgülle ayırın; gövdede {name} olarak kullanın.",
+    "tip.act_call_function": "Tanımladığınız fonksiyonu çalıştırır. Argümanları parametre sırasıyla yazın."
   };
 
   ITC.i18n = { en: en, tr: tr };

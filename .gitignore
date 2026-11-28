@@ -35,3 +35,11 @@ env/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local analysis documents (private, not part of the app)
+DougDougAnalysis.txt
+MarketAnalysis.txt
+
+# Headless browser scratch data
+cdp-profile-*/
+.tmp_dd.json

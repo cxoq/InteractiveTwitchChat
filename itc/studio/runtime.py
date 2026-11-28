@@ -108,6 +108,13 @@ class StudioRuntime:
         self.disabled_rules: set[str] = {
             str(name) for name in (self.ui.get("disabledRules") or [])
         }
+        # Cumulative fire counts per rule key, kept across sessions so the
+        # dashboard shows a stable total instead of resetting on every start.
+        self.rule_fires: dict[str, int] = {
+            str(key): int(value)
+            for key, value in (self.ui.get("ruleFires") or {}).items()
+            if isinstance(value, (int, float))
+        }
         self.session: BotSession | None = None
         self.preview_bot: InteractiveBot | None = None
         self.program: CompiledProgram | None = None
@@ -318,29 +325,79 @@ class StudioRuntime:
     def _rule_rows(self) -> list[dict[str, Any]]:
         """Rules of the live bot, or of the saved program while stopped."""
         session = self.session
-        if session is not None and session.running:
+        running = session is not None and session.running
+        if running:
             rules = session.bot.rules.rules
         elif self.program is not None:
             rules = self.program.rules
         else:
             rules = []
+        keys = _rule_keys(rules)
         rows: list[dict[str, Any]] = []
-        for rule in rules:
+        for rule, key in zip(rules, keys):
             metadata = getattr(rule, "metadata", {}) or {}
+            name = getattr(rule, "name", "")
+            session_fires = int(getattr(rule, "fires", 0)) if running else 0
             rows.append({
-                "name": getattr(rule, "name", ""),
+                "key": key,
+                "name": name,
                 "enabled": bool(getattr(rule, "enabled", True))
-                and getattr(rule, "name", "") not in self.disabled_rules,
-                "fires": int(getattr(rule, "fires", 0)),
+                and not self._rule_disabled(key, name),
+                "fires": int(self.rule_fires.get(key, 0)) + session_fires,
                 "id": str(metadata.get("block_id", "")),
                 "line": int(metadata.get("line", 0) or 0),
             })
         return rows
 
+    def _rule_disabled(self, key: str, name: str) -> bool:
+        # Plain names are the pre-key format; keep honouring them so an old
+        # ui.json still disables the rule the user turned off.
+        return key in self.disabled_rules or name in self.disabled_rules
+
     def _apply_rule_preferences(self, rulebook: Any) -> None:
         """Re-apply the dashboard's per-rule on/off choices after a reload."""
-        for rule in getattr(rulebook, "rules", []):
-            rule.enabled = rule.name not in self.disabled_rules
+        rules = list(getattr(rulebook, "rules", []))
+        for rule, key in zip(rules, _rule_keys(rules)):
+            rule.enabled = not self._rule_disabled(key, str(getattr(rule, "name", "")))
+
+    def _commit_rule_fires(self, rules: Any) -> None:
+        """Fold a rule set's session counters into the persistent totals."""
+        rules = list(rules or [])
+        changed = False
+        for rule, key in zip(rules, _rule_keys(rules)):
+            if getattr(rule, "_fires_committed", False):
+                continue
+            fired = int(getattr(rule, "fires", 0))
+            if fired > 0:
+                self.rule_fires[key] = int(self.rule_fires.get(key, 0)) + fired
+                changed = True
+            rule._fires_committed = True
+        if changed:
+            self._persist_rule_prefs()
+
+    def _apply_compiled(self, compiled: CompiledProgram, *,
+                        source: str = "program") -> bool:
+        """Apply every *valid* rule, even when another rule has an error.
+
+        A single typo used to disable the whole tab (and left deleted rules
+        running on the live bot).  Compilation already returns one Rule per
+        valid entry, so we use that partial result directly.
+        """
+        session = self.session
+        if session is None or not session.running:
+            return True
+        self._commit_rule_fires(session.bot.rules.rules)
+        session.bot.rules.replace(list(compiled.rules))
+        self._apply_rule_preferences(session.bot.rules)
+        if compiled.has_errors:
+            log.warning(
+                "%s saved with %d error(s); applied the %d valid rule(s).",
+                source, len(compiled.errors), len(compiled.rules),
+            )
+        else:
+            log.info("Applied %d %s rule(s) to the running bot.",
+                     len(compiled.rules), source)
+        return True
 
     async def state_loop(self) -> None:
         while not self._shutting_down:
@@ -374,13 +431,14 @@ class StudioRuntime:
         self.program_mode = _program_mode(program)
         compiled = self._compile_saved(program, bot)
         self._remember_program(compiled, program)
+        bot.rules.replace(compiled.rules)
+        self._apply_rule_preferences(bot.rules)
         if compiled.has_errors:
-            bot.rules.replace([])
-            log.error("Program has %d error(s); starting the bot without rules.",
-                      len(compiled.errors))
+            log.warning(
+                "Program has %d error(s); loaded the %d valid rule(s).",
+                len(compiled.errors), len(compiled.rules),
+            )
         else:
-            bot.rules.replace(compiled.rules)
-            self._apply_rule_preferences(bot.rules)
             log.info("Loaded %d rule(s) from the %s program.",
                      len(compiled.rules), self.program_mode)
 
@@ -466,6 +524,7 @@ class StudioRuntime:
             await asyncio.gather(session.task, return_exceptions=True)
         except Exception:
             log.exception("Bot task ended with an error")
+        self._commit_rule_fires(getattr(session.bot.rules, "rules", []))
         self.session = None
         if self.state_task:
             self.state_task.cancel()
@@ -577,6 +636,9 @@ class StudioRuntime:
                           program: dict[str, Any]) -> None:
         self.program_issue_dicts = [i.to_dict() for i in compiled.issues]
         self.program_rule_count = len(compiled.rules)
+        # Keep the dashboard in sync with the saved source even while the bot is
+        # stopped.  Without this stale rules stayed visible after deletion.
+        self.program = compiled
         try:
             self.program_saved_at = os.path.getmtime(
                 self.data_dir / "program.json"
@@ -614,19 +676,8 @@ class StudioRuntime:
         self._remember_program(compiled, package)
 
         applied = False
-        if apply and not compiled.has_errors:
-            session = self.session
-            if session is not None and session.running:
-                session.bot.rules.replace(compiled.rules)
-                self._apply_rule_preferences(session.bot.rules)
-                applied = True
-                log.info("Applied %d rule(s) to the running bot.",
-                         len(compiled.rules))
-            else:
-                applied = True
-        elif compiled.has_errors:
-            log.warning("Program saved with %d error(s); rules not applied.",
-                        len(compiled.errors))
+        if apply:
+            applied = self._apply_compiled(compiled, source="program")
         self._broadcast("state", state=self.state())
         result = compiled.to_dict()
         result["ok"] = True
@@ -687,19 +738,8 @@ class StudioRuntime:
         self._remember_program(compiled, program)
 
         applied = False
-        if apply and not compiled.has_errors:
-            session = self.session
-            if session is not None and session.running:
-                session.bot.rules.replace(compiled.rules)
-                self._apply_rule_preferences(session.bot.rules)
-                applied = True
-                log.info("Applied %d code rule(s) to the running bot.",
-                         len(compiled.rules))
-            else:
-                applied = True
-        elif compiled.has_errors:
-            log.warning("Code saved with %d error(s); rules not applied.",
-                        len(compiled.errors))
+        if apply:
+            applied = self._apply_compiled(compiled, source="code")
         self._broadcast("state", state=self.state())
         result = compiled.to_dict()
         result["ok"] = True
@@ -716,13 +756,7 @@ class StudioRuntime:
         self.program_mode = "blocks"
         compiled = self._compile(program)
         self._remember_program(compiled, program)
-        applied = False
-        if not compiled.has_errors:
-            session = self.session
-            if session is not None and session.running:
-                session.bot.rules.replace(compiled.rules)
-                self._apply_rule_preferences(session.bot.rules)
-            applied = True
+        applied = self._apply_compiled(compiled, source="program")
         self._broadcast("state", state=self.state())
         result = compiled.to_dict()
         result.update({"ok": True, "applied": applied, "mode": "blocks"})
@@ -813,6 +847,7 @@ class StudioRuntime:
             "sidebar": self.ui.get("sidebar", True),
             "rulesEnabled": bool(self.rules_enabled),
             "disabledRules": sorted(self.disabled_rules),
+            "ruleFires": {key: int(value) for key, value in self.rule_fires.items()},
         })
 
     async def set_rules_enabled(self, enabled: bool) -> dict[str, Any]:
@@ -829,27 +864,39 @@ class StudioRuntime:
         return {"ok": True, "rulesEnabled": self.rules_enabled,
                 "state": self.state()}
 
-    async def set_rule_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
-        """Turn a single rule on/off (persisted and applied immediately)."""
-        name = str(name)
+    async def set_rule_enabled(self, key: str, enabled: bool,
+                               name: str = "") -> dict[str, Any]:
+        """Turn a single rule on/off (persisted and applied immediately).
+
+        ``key`` is the stable per-rule id from the dashboard (a Blockly block
+        id or ``code:<name>#<index>``), so two rules sharing a name no longer
+        toggle together.  ``name`` is only used for messages and legacy data.
+        """
+        key = str(key or name or "")
+        name = str(name or key)
+        if not key:
+            return {"ok": False, "error": "missing rule", "state": self.state()}
         if enabled:
-            self.disabled_rules.discard(name)
+            self.disabled_rules.discard(key)
+            self.disabled_rules.discard(name)  # legacy pre-key entry
         else:
-            self.disabled_rules.add(name)
+            self.disabled_rules.add(key)
         self._persist_rule_prefs()
         session = self.session
         found = False
         if session is not None and session.running:
-            rule = session.bot.rules.get(name)
-            if rule is not None:
-                rule.enabled = bool(enabled)
-                found = True
+            rules = session.bot.rules.rules
+            for rule, rule_key in zip(rules, _rule_keys(rules)):
+                if rule_key == key:
+                    rule.enabled = bool(enabled)
+                    found = True
+                    break
         if session is None or not session.running:
-            found = any(row["name"] == name for row in self._rule_rows())
+            found = any(row["key"] == key for row in self._rule_rows())
         log.info("Rule %r %s", name, "enabled" if enabled else "disabled")
         self._feed("notice", text=f"Rule {'enabled' if enabled else 'disabled'}: {name}")
         self._broadcast("state", state=self.state())
-        return {"ok": True, "name": name, "enabled": bool(enabled),
+        return {"ok": True, "key": key, "name": name, "enabled": bool(enabled),
                 "found": found, "state": self.state()}
 
     def get_presets(self) -> dict[str, Any]:
@@ -941,6 +988,29 @@ class StudioRuntime:
             self._broadcast("state", state=self.state())
         except Exception:
             log.exception("Could not refresh program state")
+
+
+def _rule_keys(rules: Any) -> list[str]:
+    """Stable identity for every rule, used by dashboard switches and counters.
+
+    Visual-editor rules carry their Blockly block id, which survives edits and
+    recompiles.  Code rules have no id, so they are keyed by name plus the
+    occurrence index among same-named rules.  That keeps two rules that happen
+    to share a name independent instead of toggling together.
+    """
+    keys: list[str] = []
+    seen: dict[str, int] = {}
+    for rule in rules:
+        metadata = getattr(rule, "metadata", {}) or {}
+        block_id = str(metadata.get("block_id", "") or "").strip()
+        name = str(getattr(rule, "name", "") or "")
+        if block_id:
+            keys.append("block:" + block_id)
+            continue
+        index = seen.get(name, 0)
+        seen[name] = index + 1
+        keys.append(f"code:{name}#{index}")
+    return keys
 
 
 def _program_mode(program: dict[str, Any]) -> str:
