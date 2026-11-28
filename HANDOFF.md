@@ -426,10 +426,16 @@ Yapıldı:
    - `build_exe.bat` ile onedir exe + zip yeniden üretildi ve taşınabilirlik
      (başka klasöre kopyalayıp headless çalıştırma) doğrulandı.
 
-**Doğrulama:** `unittest discover -s tests -q` → **78 test geçti**;
+9. ✅ **Son kapanış (commit `21715d9`).** `editor.notApplied` EN/TR metinleri
+   kısmi uygulamaya göre güncellendi ("Kaydedildi. Geçerli kurallar etkin;
+   aşağıdaki hataları düzeltin."). Exe yeniden derlendi, zip tazelendi ve
+   frozen exe'de `/js/i18n.js` yeni metni döndürdüğü doğrulandı.
+
+**Doğrulama:** `unittest discover -s tests -q` → **79 test geçti**;
 `node --check` (app.js / blocks.js / i18n.js / docs.js) temiz; headless sunucu
-smoke (`/api/state`, `POST /api/rules/toggle` key ile) 200; frozen exe smoke
-aşağıda §9'da.
+smoke (`/api/state`, `POST /api/rules/toggle` key ile) 200; rebuild sonrası
+frozen exe (`--port 8831`) `/health` + `/` + `/js/i18n.js` 200; frozen exe
+smoke aşağıda §9'da.
 
 ---
 
