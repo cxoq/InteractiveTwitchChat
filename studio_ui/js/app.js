@@ -60,6 +60,10 @@
   var currentPage = "editor";
   var blocklyReady = false;
   var suppressChange = false;
+  // Snapshot last loaded from the server.  Autosave ignores a workspace that
+  // still matches it, so merely opening the Editor can never overwrite the
+  // active Code program with an older block copy.
+  var loadedSnapshot = "";
   var highlightedBlockId = "";
   var highlightTimer = 0;
   var functionSig = "";
@@ -198,6 +202,8 @@
       });
       foot.appendChild(button);
     });
+    var modal = $(".modal", backdrop);
+    if (modal) modal.classList.toggle("is-wide", !!config.wide);
     backdrop.hidden = false;
     activeModal = { onClose: config.onClose || null };
     document.documentElement.classList.add("modal-open");
@@ -420,11 +426,15 @@
         if (window.console) console.error("Could not load the workspace", err);
         toast(t("toast.loadFailed"), "error");
       }
-      suppressChange = false;
-
+      loadedSnapshot = snapshotJson();
       ws.addChangeListener(onWorkspaceChange);
       blocklyReady = true;
+      // Function hints rewrite a few field values while the workspace is
+      // prepared.  Those are not user edits, so keep autosave off until the
+      // initial sync has finished; otherwise merely opening the Editor could
+      // replace the active Code program with an older block workspace.
       syncFunctions(ws, false);
+      setTimeout(function () { suppressChange = false; }, 250);
       var loading = $("#blockly-loading");
       if (loading) loading.classList.add("is-hidden");
       applyIssuesCollapse();
@@ -495,6 +505,12 @@
     return { blocks: { languageVersion: 0, blocks: [] } };
   }
 
+  function snapshotJson() {
+    var snapshot = snapshotWorkspace();
+    if (!snapshot) return "";
+    try { return JSON.stringify(snapshot); } catch (e) { return ""; }
+  }
+
   function saveProgram(explicit) {
     if (!blocklyReady) {
       if (explicit) toast(t("toast.noChanges"), "info");
@@ -507,6 +523,12 @@
     }
     var snapshot = snapshotWorkspace();
     if (!snapshot) return Promise.resolve();
+    var current = snapshotJson();
+    if (current && current === loadedSnapshot) {
+      txtSaveState("saved");
+      if (explicit) toast(t("toast.noChanges"), "info");
+      return Promise.resolve();
+    }
     saveBusy = true;
     var seq = ++saveSeq;
     txtSaveState("saving");
@@ -518,6 +540,7 @@
         return;
       }
       S.programData = { workspace: snapshot, meta: { format: "itc-studio", version: 1 } };
+      loadedSnapshot = current;
       renderIssues(result.issues || [], result.ruleCount || 0);
       var errorCount = (result.issues || []).filter(function (i) { return i.level === "error"; }).length;
       if (explicit) {
@@ -669,7 +692,7 @@
     contentRow.appendChild(el("span", "", t("editor.testContent")));
     var content = el("input", "");
     content.type = "text";
-    content.value = "!hello";
+    content.value = "hello";
     contentRow.appendChild(content);
 
     var userRow = el("label", "field");
@@ -896,7 +919,7 @@
     'when message matches ""',
     'when message count is 100',
     'when every 100 messages',
-    'when command "!command"',
+    'when command "command"',
     'when someone says ""',
     'when from a moderator',
     'when from a subscriber',
@@ -934,7 +957,7 @@
     'set default in dict "budget" key "{user}" to 100',
     'change dict "budget" key "{user}" by -{words}',
     'delete dict "budget" key "{user}"',
-    'start giveaway for 60 seconds keyword "!join" with 1 winner',
+    'start giveaway for 60 seconds keyword "join" with 1 winner',
     'draw giveaway',
     'cancel giveaway',
     'start poll "" with "", ""',
@@ -1303,6 +1326,7 @@
       renderModeChip();
       renderCodeIssues(data.issues || [], data.ruleCount || 0);
       renderIssues(data.issues || [], data.ruleCount || 0);
+      reloadBlockWorkspace();
       if (explicit) {
         var errors = (data.issues || []).filter(function (i) {
           return i.level === "error";
@@ -1354,11 +1378,34 @@
           }).length;
           toast(errors ? t("code.switchedBlocksIssues") : t("code.switchedBlocks"),
             errors ? "warning" : "success");
-          go("editor");
+          reloadBlockWorkspace().then(function () { go("editor"); });
         }).catch(function (err) {
           toast(t("toast.saveFailed", { error: err.message || "" }), "error");
         });
     });
+  }
+
+  function reloadBlockWorkspace() {
+    return api("/api/program").then(function (data) {
+      S.programData = data;
+      if (!blocklyReady || !workspace()) return;
+      var ws = workspace();
+      suppressChange = true;
+      try {
+        var saved = data.workspace || data;
+        window.Blockly.serialization.workspaces.load(saved || {
+          blocks: { languageVersion: 0, blocks: [] }
+        }, ws);
+        syncFunctions(ws, true);
+      } catch (err) {
+        if (window.console) console.error("Could not refresh the workspace", err);
+      }
+      loadedSnapshot = snapshotJson();
+      setTimeout(function () {
+        suppressChange = false;
+        try { window.Blockly.svgResize(ws); } catch (e) { /* ignore */ }
+      }, 300);
+    }).catch(function () { /* keep the current workspace */ });
   }
 
   function renderModeChip() {
@@ -1373,15 +1420,40 @@
     if (use) use.setAttribute("href", dsl ? "#i-code" : "#i-editor");
   }
 
+  function openFrameModal(title, url, target, hint) {
+    var body = el("div", "modal-frame-body");
+    if (hint) body.appendChild(el("p", "modal-url", hint));
+    var frame = document.createElement("iframe");
+    frame.className = "modal-frame";
+    frame.title = title;
+    frame.src = url;
+    body.appendChild(frame);
+    openModal({
+      title: title,
+      body: body,
+      wide: true,
+      actions: [
+        {
+          label: t("action.openInBrowser"),
+          onClick: function () {
+            apiAllowError("/api/open", { target: target }).then(function (data) {
+              if (data && data.ok === false) {
+                toast(t("code.guideManual", { url: url }), "warning");
+              }
+            });
+            return false;
+          }
+        },
+        { label: t("action.close") }
+      ]
+    });
+  }
+
   function openGuide() {
-    api("/api/open", { method: "POST", body: { target: "docs" } })
-      .then(function (data) {
-        toast(t("code.guideOpened"), "info");
-        return data;
-      })
-      .catch(function (err) {
-        toast(t("toast.unknownError") + ": " + (err.message || ""), "error");
-      });
+    // The guide is a local page.  Showing it in the app means the button works
+    // even when Windows has no external browser association.
+    var url = location.origin + "/docs/";
+    openFrameModal(t("guide.title"), url, "docs", t("guide.previewHint"));
   }
 
   function applyCodeExample(name) {
@@ -2178,11 +2250,15 @@
      Bot control
      ------------------------------------------------------------------ */
   function startBot(mode) {
-    var messages = parseInt($("#sim-count") ? $("#sim-count").value : "1000", 10) || 1000;
-    var delay = parseFloat($("#sim-delay") ? $("#sim-delay").value : "0.03");
-    if (isNaN(delay)) delay = 0.03;
-    var buttons = ["#btn-start-live", "#btn-start-sim", "#btn-stop-bot"];
+    var messages = parseInt($("#sim-count") ? $("#sim-count").value : "250", 10) || 250;
+    var delay = parseFloat($("#sim-delay") ? $("#sim-delay").value : "0.08");
+    if (isNaN(delay) || delay < 0.01) delay = 0.01;
+    var buttons = ["#btn-start-live", "#btn-start-sim"];
     buttons.forEach(function (sel) { var b = $(sel); if (b) b.disabled = true; });
+    ["#bot-status", "#control-status"].forEach(function (sel) {
+      var node = $(sel);
+      if (node) node.textContent = t("status.starting");
+    });
     var errorBox = $("#bot-error");
     if (errorBox) { errorBox.hidden = true; errorBox.textContent = ""; }
     api("/api/bot/start", {
@@ -2226,13 +2302,26 @@
   }
 
   function openOverlay() {
-    api("/api/open", { method: "POST", body: { target: "overlay" } })
+    apiAllowError("/api/open", { target: "overlay", open: false })
       .then(function (data) {
+        if (!data || data.ok === false) {
+          toast(t("dash.overlayFailed", {
+            error: (data && (data.error || data.warning)) || apiError(null)
+          }), "error");
+          return;
+        }
         var hint = $("#overlay-test-url");
         if (hint && data.url) {
           hint.textContent = t("dash.overlayUrl", { url: data.url });
+          hint.setAttribute("data-shown", "1");
         }
-        toast(t("dash.overlayOpened", { url: data.url || "" }), "success");
+        openFrameModal(t("overlay.previewTitle"), data.url, "overlay",
+          t("overlay.previewHint", { url: data.url || "" }));
+        if (data.warning) {
+          toast(t("dash.overlayManual", { url: data.url || "" }), "warning");
+        } else {
+          toast(t("dash.overlayOpened", { url: data.url || "" }), "success");
+        }
       })
       .catch(function (err) {
         toast(t("dash.overlayFailed", { error: apiError(err) }), "error");
@@ -2313,9 +2402,15 @@
           out.textContent = data.scene
             ? t("dash.obsOk", { scene: data.scene })
             : t("dash.obsOkNoScene");
+          if (data.note) out.textContent += " " + data.note;
         }
         toast(data.scene ? t("dash.obsOk", { scene: data.scene })
                          : t("dash.obsOkNoScene"), "success");
+        if (data.updatedSettings) {
+          api("/api/config").then(function (cfg) {
+            buildSettings(cfg);
+          }).catch(function () {});
+        }
       }).catch(function (err) {
         if (out) out.textContent = t("dash.obsFailed", { error: apiError(err) });
         toast(t("dash.obsFailed", { error: apiError(err) }), "error");
@@ -2989,6 +3084,72 @@
     return wrap;
   }
 
+  var exampleUsagePromise = null;
+  var exampleUsage = null;
+
+  function blockTypesInWorkspace(workspaceData) {
+    var found = {};
+    function walk(block) {
+      if (!block || !block.type) return;
+      found[block.type] = true;
+      var inputs = block.inputs || {};
+      Object.keys(inputs).forEach(function (key) {
+        var input = inputs[key] || {};
+        if (input.block) walk(input.block);
+        else if (input.shadow) walk(input.shadow);
+      });
+      if (block.next && block.next.block) walk(block.next.block);
+    }
+    var roots = workspaceData && workspaceData.blocks &&
+      workspaceData.blocks.blocks;
+    (roots || []).forEach(walk);
+    return found;
+  }
+
+  function ensureExampleUsage() {
+    if (exampleUsagePromise) return exampleUsagePromise;
+    var templates = ITC.exampleTemplates || [];
+    exampleUsage = {};
+    exampleUsagePromise = Promise.all(templates.map(function (entry) {
+      return loadExampleBlocks(entry).then(function (data) {
+        return { entry: entry, types: blockTypesInWorkspace(data) };
+      });
+    })).then(function (results) {
+      results.forEach(function (result) {
+        Object.keys(result.types).forEach(function (type) {
+          if (!exampleUsage[type]) exampleUsage[type] = [];
+          exampleUsage[type].push(result.entry);
+        });
+      });
+      return exampleUsage;
+    }).catch(function () { return exampleUsage || {}; });
+    return exampleUsagePromise;
+  }
+
+  function openExampleFromHelp(exampleId) {
+    closeModal();
+    go("examples");
+    var attempt = 0;
+    function find() {
+      var item = document.getElementById("example-" + exampleId);
+      if (!item) {
+        attempt += 1;
+        if (attempt < 30) setTimeout(find, 120);
+        return;
+      }
+      var search = $("#examples-search");
+      if (search && search.value) {
+        search.value = "";
+        search.dispatchEvent(new Event("input"));
+      }
+      item.hidden = false;
+      item.open = true;
+      try { item.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      catch (e) { item.scrollIntoView(); }
+    }
+    find();
+  }
+
   function openBlockHelp(entry) {
     var body = document.createDocumentFragment();
     var head = el("div", "bh-head");
@@ -3019,6 +3180,38 @@
     });
     uses.appendChild(list);
     body.appendChild(uses);
+
+    var exSection = el("section", "bh-section");
+    exSection.appendChild(el("h3", "", t("help.popup.examples")));
+    var exList = el("ul", "bh-example-links");
+    var exLoading = el("li", "bh-example-loading",
+      t("help.popup.examplesLoading"));
+    exList.appendChild(exLoading);
+    exSection.appendChild(exList);
+    body.appendChild(exSection);
+    ensureExampleUsage().then(function (usage) {
+      exLoading.remove();
+      var examples = (usage && usage[entry.type]) || [];
+      if (!examples.length) {
+        exList.appendChild(el("li", "bh-example-none",
+          t("help.popup.noExamples")));
+        return;
+      }
+      examples.forEach(function (example) {
+        var item = el("li");
+        var link = el("button", "bh-example-link");
+        link.type = "button";
+        link.appendChild(el("span", "bh-example-title",
+          example.title[ITC.lang] || example.title.en));
+        link.appendChild(el("span", "bh-example-cat",
+          exampleCategoryName(example.cat)));
+        link.addEventListener("click", function () {
+          openExampleFromHelp(example.id);
+        });
+        item.appendChild(link);
+        exList.appendChild(item);
+      });
+    });
 
     var note = el("section", "bh-section");
     note.appendChild(el("h3", "", t("help.popup.notes")));
@@ -3227,6 +3420,27 @@
       .catch(function () { return null; });
   }
 
+  function arrangeExampleBlocks(ws) {
+    // The DSL preview stacks every rule at the same y offset, so long
+    // examples drew their blocks on top of each other.  Lay the top-level
+    // stacks out one below another using their real heights.
+    var tops = ws.getTopBlocks(true);
+    if (!tops.length) return 0;
+    tops.sort(function (a, b) {
+      var pa = a.getRelativeToSurfaceXY();
+      var pb = b.getRelativeToSurfaceXY();
+      return (pa.y - pb.y) || (pa.x - pb.x);
+    });
+    var y = 16;
+    tops.forEach(function (block) {
+      var pos = block.getRelativeToSurfaceXY();
+      if (pos.y !== y) block.moveBy(0, y - pos.y);
+      var size = block.getHeightWidth();
+      y += (size.height || 40) + 20;
+    });
+    return y;
+  }
+
   function renderExampleBlockly(host, entry, details) {
     if (details.__itcBlockState === "ready" ||
         details.__itcBlockState === "loading") return;
@@ -3263,7 +3477,19 @@
         details.__itcBlockWorkspace = ws;
         details.__itcBlockState = "ready";
         setTimeout(function () {
-          try { window.Blockly.svgResize(ws); } catch (e) { /* ignore */ }
+          try {
+            var contentHeight = arrangeExampleBlocks(ws);
+            if (contentHeight > 0) {
+              div.style.height = Math.min(
+                Math.max(320, contentHeight + 24), 720) + "px";
+            }
+            window.Blockly.svgResize(ws);
+            if (ws.zoomToFit) {
+              ws.zoomToFit();
+            } else if (ws.zoomCenter) {
+              ws.zoomCenter(0.6);
+            }
+          } catch (e) { /* ignore */ }
         }, 30);
       } catch (err) {
         if (window.console) console.error("Could not show the example blocks", err);
@@ -3351,6 +3577,7 @@
     templates.forEach(function (entry) {
       var details = document.createElement("details");
       details.className = "example-item";
+      details.id = "example-" + entry.id;
       details.setAttribute("data-search",
         (entry.code + " " + entry.id + " " +
           exampleCategoryName(entry.cat) + " " +
@@ -3433,6 +3660,9 @@
         empty.hidden = any;
       });
     }
+    // Build the block -> examples index in the background so the first Help
+    // popup can show shortcuts immediately.
+    setTimeout(ensureExampleUsage, 400);
   }
 
   /* ------------------------------------------------------------------

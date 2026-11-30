@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -60,6 +62,44 @@ def code_path(data_dir: Path) -> Path:
     return data_dir / CODE_NAME
 
 
+class StorageError(OSError):
+    """A Studio file could not be written (permissions, lock, full disk)."""
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write ``text`` to ``path``, surviving transient Windows lock errors.
+
+    Antivirus scanners and the previous instance briefly hold Studio files
+    open, which makes ``os.replace`` fail with errno 13/32 even though the
+    folder is writable.  Retry a few times, then fall back to a direct write
+    (which works when only the rename is blocked).  Any final failure is
+    raised as :class:`StorageError` carrying the path, so the API can report
+    a readable message instead of an aiohttp traceback.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise StorageError(
+            f"Could not create the folder {path.parent}: {exc}"
+        ) from exc
+    last: OSError | None = None
+    for attempt in range(4):
+        try:
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.write_text(text, encoding="utf-8")
+            os.replace(temporary, path)
+            return
+        except OSError as exc:
+            last = exc
+            try:
+                path.write_text(text, encoding="utf-8")
+                return
+            except OSError as direct_exc:
+                last = direct_exc
+            time.sleep(0.15 * (attempt + 1))
+    raise StorageError(f"Could not save {path}: {last}") from last
+
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
@@ -75,7 +115,7 @@ def write_config_payload(path: Path, payload: dict[str, Any]) -> None:
     text = _CONFIG_HEADER + yaml.safe_dump(
         payload, sort_keys=False, allow_unicode=True, default_flow_style=False,
     )
-    path.write_text(text, encoding="utf-8")
+    write_text_atomic(path, text)
 
 
 def load_config(data_dir: Path) -> Config:
@@ -175,8 +215,9 @@ def save_ui(data_dir: Path, data: dict[str, Any]) -> dict[str, Any]:
         current["language"] = "en"
     if current.get("theme") not in ("light", "dark"):
         current["theme"] = "dark"
-    ui_path(data_dir).write_text(
-        json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8",
+    write_text_atomic(
+        ui_path(data_dir),
+        json.dumps(current, indent=2, ensure_ascii=False),
     )
     return current
 
@@ -200,8 +241,9 @@ def load_program(data_dir: Path) -> dict[str, Any]:
 
 
 def save_program(data_dir: Path, data: dict[str, Any]) -> None:
-    program_path(data_dir).write_text(
-        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8",
+    write_text_atomic(
+        program_path(data_dir),
+        json.dumps(data, indent=2, ensure_ascii=False),
     )
 
 
@@ -221,7 +263,7 @@ def load_code(data_dir: Path) -> str:
 
 
 def save_code(data_dir: Path, source: str) -> None:
-    code_path(data_dir).write_text(source or "", encoding="utf-8")
+    write_text_atomic(code_path(data_dir), source or "")
 
 
 def has_code(data_dir: Path) -> bool:

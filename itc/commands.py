@@ -171,7 +171,7 @@ def register_builtin_commands(bot: "InteractiveBot") -> None:
 
     @bot.command("ping", help="Check that the bot is alive")
     async def _ping(ctx: CommandContext) -> None:
-        await ctx.reply("pong 🏓")
+        await ctx.reply("pong")
 
     @bot.command("count", help="Messages seen this session")
     async def _count(ctx: CommandContext) -> None:
@@ -197,7 +197,7 @@ def register_builtin_commands(bot: "InteractiveBot") -> None:
     @bot.command("raffle", admin=True, usage="raffle [seconds] [keyword] [winners]",
                  help="Start a raffle")
     async def _raffle(ctx: CommandContext) -> None:
-        duration, keyword, winners = 120.0, "!join", 1
+        duration, keyword, winners = 120.0, "join", 1
         remaining = list(ctx.args)
         if remaining and remaining[0].replace(".", "", 1).isdigit():
             duration = float(remaining.pop(0))
@@ -270,7 +270,7 @@ def register_builtin_commands(bot: "InteractiveBot") -> None:
             await ctx.reply("usage: !play <file or URL>")
             return
         ok = await bot.media.enqueue(MediaItem(ctx.raw_args))
-        await ctx.reply("queued 🎬" if ok else "could not queue that (queue full?)")
+        await ctx.reply("queued" if ok else "could not queue that (queue full?)")
 
     @bot.command("image", admin=True, usage="image <file or URL> [seconds]",
                  help="Show an image on the overlay")
@@ -286,7 +286,7 @@ def register_builtin_commands(bot: "InteractiveBot") -> None:
             source = ctx.raw_args
         await bot.media.enqueue(MediaItem(source, kind="image", source="overlay",
                                          duration=duration))
-        await ctx.reply("showing image 🖼️")
+        await ctx.reply("showing image")
 
     @bot.command("text", admin=True, usage="text <message>",
                  help="Show text on the overlay")

@@ -99,7 +99,7 @@ class BridgeServer:
         app = web.Application()
         app.router.add_get("/ws", self._websocket)
         app.router.add_get("/health", self._health)
-        self._runner = web.AppRunner(app, access_log=None)
+        self._runner = web.AppRunner(app, access_log=None, shutdown_timeout=1.0)
         await self._runner.setup()
         self._site = web.TCPSite(self._runner, self.host, self.port)
         try:

@@ -38,7 +38,8 @@ class PrepareDataDirTest(unittest.TestCase):
             blocker.write_text("not a folder", encoding="utf-8")
             target = blocker / "data"
             with mock.patch(
-                    "itc.studio.paths.default_data_dir", return_value=target):
+                    "itc.studio.paths._fallback_candidates",
+                    return_value=[target]):
                 with self.assertRaises(OSError):
                     prepare_data_dir(target)
 

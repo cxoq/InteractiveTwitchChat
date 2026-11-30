@@ -95,7 +95,7 @@ designed for people who know English but no programming. The whole grammar
 fits on one screen:
 
 ```text
-when message is "!dance"
+when message is "dance"
     play media "dance.mp4"
 
 when message count is 1000
@@ -318,7 +318,7 @@ define either:
 
 ```python
 def setup(bot):
-    bot.rules.keyword("!dance", play_media("dance.mp4"))
+    bot.rules.keyword("dance", play_media("dance.mp4"))
 ```
 
 or, for very simple setups:
@@ -492,7 +492,7 @@ from itc.actions import callback
 
 async def count_clap(ctx):
     ctx.extra["claps"] = ctx.extra.get("claps", 0) + 1
-    await ctx.bot.send(f"👏 x{ctx.extra['claps']}")
+    await ctx.bot.send(f"x{ctx.extra['claps']}")
 
 bot.rules.keyword("!clap", callback(count_clap))
 ```
@@ -510,7 +510,7 @@ class Roll(Action):
 
     async def run(self, ctx):
         import random
-        await ctx.bot.send(f"🎲 {random.randint(1, self.sides)}")
+        await ctx.bot.send(f"{random.randint(1, self.sides)}")
 
 bot.rules.keyword("!roll", Roll(20))
 ```
@@ -565,7 +565,7 @@ asyncio.run(main())
 | `await bot.announce(text, color="primary")` | Announcement. |
 | `await bot.shoutout(user)` | Shoutout. |
 | `await bot.speak(text, *, voice="")` | TTS. |
-| `await bot.start_raffle(*, duration=120, keyword="!join", winners=1)` | Start a raffle. |
+| `await bot.start_raffle(*, duration=120, keyword="join", winners=1)` | Start a raffle. |
 | `await bot.draw_raffle()` | Draw now. |
 | `await bot.start_poll(question, options, *, duration=120)` | Start a poll. |
 | `await bot.end_poll()` | End the poll. |
@@ -581,7 +581,7 @@ asyncio.run(main())
 ```python
 @bot.command("hype", admin=False, help="Hype chat", aliases=("h",))
 async def hype(ctx):
-    await ctx.reply("HYPE 🔥")
+    await ctx.reply("HYPE")
 
 @bot.on_message
 async def every_message(message):
@@ -628,7 +628,7 @@ prefix, split on the first space: `!poll 60 Cats | Dogs` → command `poll`,
              aliases=("dice",), admin=False)
 async def roll(ctx):
     sides = int(ctx.args[0]) if ctx.args and ctx.args[0].isdigit() else 6
-    await ctx.reply(f"🎲 {random.randint(1, sides)}")
+    await ctx.reply(f"{random.randint(1, sides)}")
 ```
 
 `bot.commands.register(name, handler, *, admin=False, help="", usage="",
@@ -700,7 +700,7 @@ Event handlers receive **one** argument (the payload above).
 ### Raffles
 
 ```python
-raffle = await bot.start_raffle(duration=120, keyword="!join", winners=1)
+raffle = await bot.start_raffle(duration=120, keyword="join", winners=1)
 raffle.on_winner.append(lambda winners: print(winners))
 # or draw early:
 winners = await bot.draw_raffle()
@@ -936,7 +936,7 @@ async def dance(ctx):
     else:
         await ctx.bot.overlay.show_alert("DANCE PARTY", title=ctx.display_name)
 
-bot.rules.keyword("!dance", callback(dance))
+bot.rules.keyword("dance", callback(dance))
 ```
 
 ### Keyword with a cooldown
@@ -988,7 +988,7 @@ bot.rules.every_nth(25, set_obs_text("{count} messages in chat"))
 
 ```python
 async def raffle(ctx):
-    await ctx.bot.start_raffle(duration=60, keyword="!join", winners=1)
+    await ctx.bot.start_raffle(duration=60, keyword="join", winners=1)
 
 bot.rules.add(EveryNthMessage(200), callback(raffle))
 ```
@@ -1127,4 +1127,4 @@ its own config (different overlay port).
 ---
 
 MIT licensed. Have fun, and don't ban the 1000th message if you're the one
-typing it. 🎉
+typing it.

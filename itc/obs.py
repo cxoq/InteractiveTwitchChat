@@ -10,13 +10,57 @@ Requires OBS 28+ with Tools -> WebSocket Server Settings enabled.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
+import sys
 from pathlib import Path
 from typing import Any
 
 from .config import OBSConfig
 
 log = logging.getLogger(__name__)
+
+
+def discover_obs_settings() -> dict[str, Any] | None:
+    """Read host, port and password from this PC's OBS WebSocket settings.
+
+    OBS stores them in a small JSON file; reading it lets the Studio recover
+    when the user typed a stale LAN address or an old password.  Returns
+    ``None`` when OBS is not installed, the server is disabled, or the file
+    cannot be read.  The password is never logged.
+    """
+    candidates: list[Path] = []
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            candidates.append(Path(appdata) / "obs-studio")
+    elif sys.platform == "darwin":
+        candidates.append(
+            Path.home() / "Library" / "Application Support" / "obs-studio")
+    else:
+        candidates.append(Path.home() / ".config" / "obs-studio")
+    for root in candidates:
+        path = root / "plugin_config" / "obs-websocket" / "config.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not data.get("server_enabled", True):
+            continue
+        port = data.get("server_port", 4455)
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            port = 4455
+        if data.get("auth_required", True) and not data.get("server_password"):
+            continue
+        return {
+            "host": "127.0.0.1",
+            "port": port,
+            "password": str(data.get("server_password") or ""),
+        }
+    return None
 
 
 class OBSController:
@@ -30,6 +74,10 @@ class OBSController:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._media_done: dict[str, asyncio.Event] = {}
         self._warned_missing = False
+        self.last_error = ""
+        self.used_host = self.config.host
+        self.host_fallback = False
+        self.auth_failed = False
         self._lock = asyncio.Lock()
 
     # ------------------------------------------------------------------
@@ -37,6 +85,7 @@ class OBSController:
     # ------------------------------------------------------------------
     async def connect(self) -> bool:
         if not self.config.enabled:
+            self.last_error = "OBS integration is disabled in the config."
             log.info("OBS integration disabled in config.")
             return False
         try:
@@ -48,19 +97,23 @@ class OBSController:
                     "Install it with: pip install obsws-python"
                 )
                 self._warned_missing = True
+            self.last_error = (
+                "obsws-python is not installed. Reinstall the app or run "
+                "pip install obsws-python."
+            )
             return False
 
         self._loop = asyncio.get_running_loop()
 
-        def _open() -> tuple[Any, Any]:
+        def _open(host: str) -> tuple[Any, Any]:
             req = obs.ReqClient(
-                host=self.config.host, port=self.config.port,
+                host=host, port=self.config.port,
                 password=self.config.password, timeout=self.config.connect_timeout,
             )
             events = None
             try:
                 events = obs.EventClient(
-                    host=self.config.host, port=self.config.port,
+                    host=host, port=self.config.port,
                     password=self.config.password, timeout=self.config.connect_timeout,
                 )
                 events.callbacks.on_media_input_playback_ended = \
@@ -71,21 +124,58 @@ class OBSController:
                           "to a timeout.", exc_info=True)
             return req, events
 
-        try:
-            self._req, self._events = await asyncio.to_thread(_open)
-        except Exception as exc:
-            log.warning(
-                "Could not connect to OBS at %s (%s). Is OBS running and the "
-                "WebSocket server enabled? Chat features still work.",
-                self.config.url, exc,
-            )
-            self.connected = False
-            return False
+        # A saved LAN address can go stale when the router hands out a new IP.
+        # OBS usually listens on localhost, so retry there before giving up.
+        hosts = [self.config.host]
+        if self.config.host not in ("127.0.0.1", "localhost", "::1"):
+            hosts.append("127.0.0.1")
+        self.auth_failed = False
+        last_exc: Exception | None = None
+        for index, host in enumerate(hosts):
+            try:
+                self._req, self._events = await asyncio.to_thread(_open, host)
+            except Exception as exc:
+                last_exc = exc
+                detail = str(exc).lower()
+                if "identify" in detail or "auth" in detail:
+                    self.auth_failed = True
+                log.warning(
+                    "Could not connect to OBS at ws://%s:%s (%s).",
+                    host, self.config.port, exc,
+                )
+                continue
+            self.used_host = host
+            self.host_fallback = index > 0
+            if self.host_fallback:
+                log.warning(
+                    "Saved OBS host %s did not answer; connected through "
+                    "127.0.0.1 instead.", self.config.host,
+                )
+            self.connected = True
+            self.last_error = ""
+            log.info("Connected to OBS at ws://%s:%s", host, self.config.port)
+            await self._ensure_sources()
+            return True
 
-        self.connected = True
-        log.info("Connected to OBS at %s", self.config.url)
-        await self._ensure_sources()
-        return True
+        self.connected = False
+        text = str(last_exc).strip() if last_exc else ""
+        if self.auth_failed:
+            self.last_error = (
+                "OBS answered, but the WebSocket password was rejected. Copy "
+                "the server password from OBS (Tools > WebSocket Server "
+                "Settings) into Settings."
+            )
+        else:
+            self.last_error = (
+                f"{text or 'connection failed'} "
+                f"(tried {self.config.host}"
+                + (", 127.0.0.1" if len(hosts) > 1 else "") + ")"
+            )
+        log.warning(
+            "Could not reach OBS. Is OBS running and the WebSocket server "
+            "enabled? Chat features still work.",
+        )
+        return False
 
     async def disconnect(self) -> None:
         req, events = self._req, self._events

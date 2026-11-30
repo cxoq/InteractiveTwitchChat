@@ -59,7 +59,7 @@ def setup(bot) -> None:
                 "DANCE PARTY", duration=3, title=ctx.display_name
             )
 
-    bot.rules.keyword("!dance", callback(dance), name="dance-clip")
+    bot.rules.keyword("dance", callback(dance), name="dance-clip")
 
     # ------------------------------------------------------------------
     # 4) Keyword + cooldown: chat spamming "hype" at most every 8 seconds.
@@ -88,7 +88,7 @@ def setup(bot) -> None:
     @bot.command("hype", help="Hype the chat!")
     async def hype_command(ctx):
         await bot.overlay.show_alert(f"{ctx.display_name} is HYPED", duration=3)
-        await ctx.reply("HYPE 🔥")
+        await ctx.reply("HYPE")
 
     # ------------------------------------------------------------------
     # More ideas (uncomment and adapt):

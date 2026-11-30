@@ -87,6 +87,16 @@
       code: 'when someone cheers at least 50 bits\n    reply "Thanks for the {amount} bits, {name}!"'
     },
     {
+      id: "cheer-bits-alert",
+      cat: "events",
+      title: { en: "Bits alert with name, amount and message", tr: "İsim, miktar ve mesajla bit uyarısı" },
+      desc: {
+        en: "Every cheer of 100 bits or more fills a second OBS text source with the sender, the exact bit count and the message that came with the bits, then shows an overlay alert. Chat cheers carry the same bits tag, so it works for both IRC cheer messages and EventSub cheers. Rename BitAlert to your own text source.",
+        tr: "100 bit ve üzeri her cheer'de ikinci bir OBS metin kaynağına gönderenin adını, tam bit sayısını ve bitten sonra gelen mesajı yazar, ardından kaplamada uyarı gösterir. Sohbet cheer'leri de aynı bits etiketini taşıdığı için hem IRC cheer mesajlarında hem EventSub cheer'lerinde çalışır. BitAlert adını kendi metin kaynağınızla değiştirin."
+      },
+      code: 'when someone cheers at least 100 bits\n    set text "{name} sent {bits} bits: {content}" on source "BitAlert"\n    show alert "{name} sent {bits} bits!" for 6 seconds titled "CHEER"\n    announce "Thank you {name} for {bits} bits!" as orange'
+    },
+    {
       id: "every-hundred",
       cat: "welcome",
       title: { en: "Celebrate every 100th chat message", tr: "Her 100. sohbet mesajını kutla" },
@@ -109,12 +119,12 @@
     {
       id: "command-dance",
       cat: "commands",
-      title: { en: "A !dance command with a 10 second cooldown", tr: "10 saniye bekleme süreli !dance komutu" },
+      title: { en: "A dance command with a 10 second cooldown", tr: "10 saniye bekleme süreli dance komutu" },
       desc: {
         en: "Everyone can use it, but it runs at most once every 10 seconds across the whole chat. Change the file name to a clip in your media folder.",
         tr: "Herkes kullanabilir, ancak tüm sohbet için en fazla 10 saniyede bir çalışır. Dosya adını medya klasörünüzdeki bir klibe göre değiştirin."
       },
-      code: 'when command "!dance" at most once every 10 seconds\n    play media "dance.mp4"\n    show alert "Dance time!" for 3 seconds titled "HYPE"'
+      code: 'when command "dance" at most once every 10 seconds\n    play media "dance.mp4"\n    show alert "Dance time!" for 3 seconds titled "HYPE"'
     },
     {
       id: "command-admin",
@@ -124,7 +134,7 @@
         en: "for admins limits the command to you, the broadcaster and the admin list in Settings. Use it for anything that changes the stream.",
         tr: "for admins komutu size, yayıncıya ve Ayarlar'daki yönetici listesine kısıtlar. Yayını değiştiren her şey için kullanın."
       },
-      code: 'when command "!raidmode" for admins\n    announce "Raid mode is on. Be nice to the new people!" as orange\n    switch scene to "Raid"'
+      code: 'when command "raidmode" for admins\n    announce "Raid mode is on. Be nice to the new people!" as orange\n    switch scene to "Raid"'
     },
     {
       id: "command-roll",
@@ -134,7 +144,17 @@
         en: "Picks a random result with an if/else block. The random condition accepts any percentage.",
         tr: "If/else bloğu ile rastgele bir sonuç seçer. Rastgele koşulu herhangi bir yüzde değeri alır."
       },
-      code: 'when command "!roll"\n    if randomly 50%:\n        say "{name} rolled a natural 20!"\n    else:\n        say "{name} rolled a 7. Better luck next time."'
+      code: 'when command "roll"\n    if randomly 50%:\n        say "{name} rolled a natural 20!"\n    else:\n        say "{name} rolled a 7. Better luck next time."'
+    },
+    {
+      id: "command-dice",
+      cat: "variables",
+      title: { en: "Roll a real die and store the result", tr: "Gerçek zar at ve sonucu sakla" },
+      desc: {
+        en: "The random value block stores a number between the two limits. Change 1 and 6 to any range, then reuse {roll} in later rules or OBS text. Every run picks a new number.",
+        tr: "Rastgele değer bloğu iki sınır arasında bir sayı saklar. 1 ve 6'yı istediğiniz aralıkla değiştirin, sonra {roll} değerini başka kurallarda veya OBS metninde kullanın. Her çalışmada yeni bir sayı seçilir."
+      },
+      code: 'when command "dice"\n    set variable roll to random 1 6\n    reply "{name} rolled {roll}!"\n\nwhen command "loot"\n    set variable roll to random 1 100\n    say "{name} looted a chest and found {roll} gold."'
     },
     {
       id: "command-coinflip",
@@ -144,7 +164,7 @@
         en: "A 50 percent chance with two outcomes. Add a cooldown if chat spams the command.",
         tr: "İki sonuçlu yüzde 50 şans. Sohbet komutu spam'larsa bekleme süresi ekleyin."
       },
-      code: 'when command "!coin" at most once every 3 seconds\n    if randomly 50%:\n        reply "Heads!"\n    else:\n        reply "Tails!"'
+      code: 'when command "coin" at most once every 3 seconds\n    if randomly 50%:\n        reply "Heads!"\n    else:\n        reply "Tails!"'
     },
     {
       id: "command-shoutout",
@@ -154,7 +174,7 @@
         en: "Uses the sender shorthand. Replace sender with a quoted name to shout out somebody else.",
         tr: "Gönderen kısayolunu kullanır. Başka birine shoutout vermek için sender yerine tırnak içinde bir ad yazın."
       },
-      code: 'when command "!so"\n    shoutout sender\n    reply "Go follow {name}, they are great!"'
+      code: 'when command "so"\n    shoutout sender\n    reply "Go follow {name}, they are great!"'
     },
     {
       id: "command-repeat",
@@ -164,7 +184,7 @@
         en: "The repeat block runs its indented actions a fixed number of times. wait adds a pause between messages.",
         tr: "Tekrar bloğu girintili eylemlerini belirli sayıda çalıştırır. wait mesajlar arasına bekleme ekler."
       },
-      code: 'when command "!hype" for admins\n    repeat 3 times:\n        say "HYPE HYPE HYPE"\n        wait 1 second'
+      code: 'when command "hype" for admins\n    repeat 3 times:\n        say "HYPE HYPE HYPE"\n        wait 1 second'
     },
     {
       id: "command-countdown",
@@ -174,7 +194,7 @@
         en: "Shows three numbers with a one second pause. The overlay must be open in OBS or a browser.",
         tr: "Bir saniye arayla üç sayı gösterir. Kaplama OBS'te veya tarayıcıda açık olmalıdır."
       },
-      code: 'when command "!countdown" for admins\n    show text "3" for 1 second at center as huge\n    wait 1 second\n    show text "2" for 1 second at center as huge\n    wait 1 second\n    show text "1" for 1 second at center as huge'
+      code: 'when command "countdown" for admins\n    show text "3" for 1 second at center as huge\n    wait 1 second\n    show text "2" for 1 second at center as huge\n    wait 1 second\n    show text "1" for 1 second at center as huge'
     },
     {
       id: "command-fact",
@@ -184,7 +204,7 @@
         en: "Makes an HTTP GET request and stores the response in the variable fact. Works without an API key; the endpoint is a third-party service.",
         tr: "HTTP GET isteği yapar ve yanıtı fact değişkenine kaydeder. API anahtarı gerektirmez; adres üçüncü taraf bir servistir."
       },
-      code: 'when command "!catfact" at most once every 10 seconds\n    send http get "https://catfact.ninja/fact" saving result in "fact"\n    say "Cat fact: {fact}"'
+      code: 'when command "catfact" at most once every 10 seconds\n    send http get "https://catfact.ninja/fact" saving result in "fact"\n    say "Cat fact: {fact}"'
     },
     {
       id: "command-hello-function",
@@ -194,7 +214,7 @@
         en: "A function groups actions and takes parameters. Call it from as many rules as you like; parameters become placeholders inside the body.",
         tr: "Bir fonksiyon eylemleri gruplar ve parametre alır. İstediğiniz kadar kuraldan çağırın; parametreler gövde içinde yer tutucuya dönüşür."
       },
-      code: 'function welcome with message, who\n    reply "{message}, {who}!"\n\nwhen command "!hello"\n    call welcome with "Hello", "{name}"\n\nwhen first message\n    call welcome with "Welcome aboard", "{name}"'
+      code: 'function welcome with message, who\n    reply "{message}, {who}!"\n\nwhen command "hello"\n    call welcome with "Hello", "{name}"\n\nwhen first message\n    call welcome with "Welcome aboard", "{name}"'
     },
     {
       id: "mod-badword",
@@ -241,30 +261,30 @@
       cat: "moderation",
       title: { en: "Timeout a named user with a command", tr: "Komutla belirli bir kullanıcıyı sustur" },
       desc: {
-        en: "Admin-only moderation shortcut. Because the chat command itself cannot carry the name, edit the quoted login in the action when you need someone else.",
+        en: "Type cool followed by the login to time out, for example cool troublemaker. The command is admin-only.",
         tr: "Yöneticilere özel moderasyon kısayolu. Sohbet komutu adı taşıyamadığı için başka biri gerektiğinde eylemdeki tırnak içi giriş adını düzenleyin."
       },
-      code: 'when command "!cool" for admins\n    timeout "troublemaker" for 300 seconds because "Cool down"\n    reply "They can come back in five minutes."'
+      code: 'when command "cool" for admins\n    timeout "{arg1}" for 300 seconds because "Cool down"\n    reply "{arg1} can come back in five minutes."'
     },
     {
       id: "mod-unban",
       cat: "moderation",
       title: { en: "Lift a ban from chat", tr: "Sohbetten yasağı kaldır" },
       desc: {
-        en: "Unbans the login written in the action. Keep it admin-only so viewers cannot free each other.",
+        en: "Type unban followed by the login to free, for example unban troublemaker. Keep it admin-only so viewers cannot free each other.",
         tr: "Eylemde yazılan giriş adının yasağını kaldırır. İzleyiciler birbirini serbest bırakamasın diye yalnızca yöneticilere açık tutun."
       },
-      code: 'when command "!unbanme" for admins\n    unban user "troublemaker"\n    say "The ban has been lifted."'
+      code: 'when command "unban" for admins\n    unban user "{arg1}"\n    say "The ban has been lifted for {arg1}."'
     },
     {
       id: "mod-announce",
       cat: "moderation",
       title: { en: "Post a highlighted announcement", tr: "Öne çıkan bir duyuru gönder" },
       desc: {
-        en: "Announcements stand out in chat. Colours are primary, blue, green, orange and purple.",
-        tr: "Duyurular sohbette öne çıkar. Renkler primary, blue, green, orange ve purple'dır."
+        en: "Type announce followed by your message. Announcements stand out in chat; colours are primary, blue, green, orange and purple.",
+        tr: "announce komutundan sonra mesajınızı yazın. Duyurular sohbette öne çıkar; renkler primary, blue, green, orange ve purple'dır."
       },
-      code: 'when command "!announce" for admins\n    announce "Stream rules: be kind, no spam, have fun!" as green'
+      code: 'when command "announce" for admins\n    announce "{args}" as green'
     },
     {
       id: "mod-sentiment",
@@ -289,12 +309,12 @@
     {
       id: "giveaway-start",
       cat: "games",
-      title: { en: "Start a two-minute giveaway", tr: "İki dakikalık çekiliş başlat" },
+      title: { en: "Start a giveaway with your own duration and winners", tr: "Süresi ve kazanan sayısı senin verdiğin çekiliş" },
       desc: {
-        en: "Collects entries with !join for two minutes and picks two winners. Every part after start giveaway is optional.",
-        tr: "İki dakika boyunca !join ile katılım toplar ve iki kazanan seçer. start giveaway sonrasındaki her bölüm isteğe bağlıdır."
+        en: "The admin writes the duration in seconds and the number of winners after the command, for example giveaway 120 2. Chat enters by typing join (the prefix is added automatically). With no arguments the rule uses 120 seconds and one winner.",
+        tr: "Yönetici komuttan sonra süreyi saniye ve kazanan sayısını yazar, örneğin giveaway 120 2. Sohbet join yazarak katılır (prefix otomatik eklenir). Argüman verilmezse kural 120 saniye ve bir kazanan kullanır."
       },
-      code: 'when command "!giveaway" for admins\n    start giveaway for 120 seconds keyword "!join" with 2 winners\n    announce "Giveaway started! Type !join to enter." as green'
+      code: 'when command "giveaway" for admins\n    start giveaway for {arg1} seconds keyword "join" with {arg2} winners\n    announce "Giveaway started! Type join to enter." as green'
     },
     {
       id: "giveaway-draw",
@@ -304,7 +324,7 @@
         en: "Picks a random entrant immediately. Run it after the entry window closes.",
         tr: "Katılımcılardan hemen rastgele birini seçer. Katılım süresi kapandıktan sonra çalıştırın."
       },
-      code: 'when command "!drawwinner" for admins\n    draw giveaway'
+      code: 'when command "drawwinner" for admins\n    draw giveaway'
     },
     {
       id: "giveaway-cancel",
@@ -314,7 +334,7 @@
         en: "Stops the drawing without picking a winner. Useful when a raid turns the chat chaotic.",
         tr: "Kazanan seçmeden çekilişi durdurur. Bir raid sohbeti karıştırdığında kullanışlıdır."
       },
-      code: 'when command "!cancelgiveaway" for admins\n    cancel giveaway\n    say "Giveaway cancelled. No winner this time."'
+      code: 'when command "cancelgiveaway" for admins\n    cancel giveaway\n    say "Giveaway cancelled. No winner this time."'
     },
     {
       id: "poll-start",
@@ -324,7 +344,7 @@
         en: "Chat votes with 1, 2 or 3. Polls support two to eight options.",
         tr: "Sohbet 1, 2 veya 3 ile oy verir. Anketler iki ile sekiz seçeneği destekler."
       },
-      code: 'when command "!poll" for admins\n    start poll "What should we play?" with "Minecraft", "Valorant", "Just Chatting" for 90 seconds\n    announce "Vote with 1, 2 or 3!" as blue'
+      code: 'when command "poll" for admins\n    start poll "What should we play?" with "Minecraft", "Valorant", "Just Chatting" for 90 seconds\n    announce "Vote with 1, 2 or 3!" as blue'
     },
     {
       id: "poll-end",
@@ -334,7 +354,7 @@
         en: "Ends voting and shows the final tally. The bot announces the result.",
         tr: "Oylamayı bitirir ve son sayımı gösterir. Bot sonucu duyurur."
       },
-      code: 'when command "!endpoll" for admins\n    end poll\n    say "Poll closed. Thanks for voting!"'
+      code: 'when command "endpoll" for admins\n    end poll\n    say "Poll closed. Thanks for voting!"'
     },
     {
       id: "media-dance",
@@ -344,7 +364,7 @@
         en: "The file name must exist in the Media page. Source auto uses OBS when connected, otherwise the overlay.",
         tr: "Dosya adı Medya sayfasında bulunmalıdır. Kaynak auto ise bağlıyken OBS'i, değilse kaplamayı kullanır."
       },
-      code: 'when command "!clip"\n    play media "funny.mp4"\n    show alert "Clip incoming!" for 3 seconds titled "MEDIA"'
+      code: 'when command "clip"\n    play media "funny.mp4"\n    show alert "Clip incoming!" for 3 seconds titled "MEDIA"'
     },
     {
       id: "media-sound",
@@ -354,7 +374,7 @@
         en: "Volume is a percentage. Sound effects are queued so two commands in a row do not cut each other off.",
         tr: "Ses yüzdedir. Ses efektleri kuyruğa alınır; art arda iki komut birbirini kesmez."
       },
-      code: 'when command "!ding"\n    play sound "ding.mp3" volume 60'
+      code: 'when command "ding"\n    play sound "ding.mp3" volume 60'
     },
     {
       id: "media-meme",
@@ -374,7 +394,7 @@
         en: "Removes every overlay element. Use clear media instead to only empty the media queue.",
         tr: "Tüm kaplama öğelerini kaldırır. Yalnızca medya kuyruğunu boşaltmak için clear media kullanın."
       },
-      code: 'when command "!clearoverlay" for admins\n    clear overlay\n    log "Overlay cleared by {user}" as info'
+      code: 'when command "clearoverlay" for admins\n    clear overlay\n    log "Overlay cleared by {user}" as info'
     },
     {
       id: "media-stop",
@@ -384,7 +404,7 @@
         en: "Stops video or audio that is playing now. Useful when a long clip needs an emergency brake.",
         tr: "Şu anda oynayan video veya sesi durdurur. Uzun bir klip acil fren gerektirdiğinde kullanışlıdır."
       },
-      code: 'when command "!stop" for admins\n    stop media\n    say "Playback stopped."'
+      code: 'when command "stop" for admins\n    stop media\n    say "Playback stopped."'
     },
     {
       id: "overlay-count",
@@ -414,7 +434,7 @@
         en: "Keeps one number in a variable and lets chat see it. For per-viewer values, make one variable per viewer name, for example points_alice.",
         tr: "Bir sayıyı değişkende tutar ve sohbetin görmesini sağlar. İzleyici başına değer için her izleyici adına bir değişken yapın, örneğin points_alice."
       },
-      code: 'when command "!points"\n    reply "The stream pool has {points} points."\n\nwhen command "!addpoints" for admins\n    increase variable "points" by 10\n    say "10 points added. Pool: {points}"'
+      code: 'when command "points"\n    reply "The stream pool has {points} points."\n\nwhen command "addpoints" for admins\n    increase variable "points" by 10\n    say "10 points added. Pool: {points}"'
     },
     {
       id: "var-wins",
@@ -424,7 +444,7 @@
         en: "increase adds to a stored number. Run the reset command when you start a new stream.",
         tr: "increase saklanan sayıya ekler. Yeni yayın başlattığınızda sıfırlama komutunu çalıştırın."
       },
-      code: 'when command "!bonus"\n    increase variable "bonus" by 1\n    reply "Bonus counter is now {bonus}."\n\nwhen command "!resetbonus" for admins\n    set variable "bonus" to "0"\n    say "Bonus counter reset."'
+      code: 'when command "bonus"\n    increase variable "bonus" by 1\n    reply "Bonus counter is now {bonus}."\n\nwhen command "resetbonus" for admins\n    set variable "bonus" to "0"\n    say "Bonus counter reset."'
     },
     {
       id: "var-deaths",
@@ -434,7 +454,7 @@
         en: "A manual counter for games. decrease subtracts one each time; the overlay text reads the same variable.",
         tr: "Oyunlar için manuel sayaç. decrease her seferinde bir çıkarır; kaplama metni aynı değişkeni okur."
       },
-      code: 'when command "!died" for admins\n    increase variable "deaths" by 1\n    say "Deaths: {deaths}. Pain."\n    show text "Deaths: {deaths}" for 5 seconds at top as huge'
+      code: 'when command "died" for admins\n    increase variable "deaths" by 1\n    say "Deaths: {deaths}. Pain."\n    show text "Deaths: {deaths}" for 5 seconds at top as huge'
     },
     {
       id: "var-check",
@@ -444,7 +464,7 @@
         en: "Uses a variable condition inside an if block. Values are compared as numbers when possible.",
         tr: "If bloğu içinde değişken koşulu kullanır. Değerler mümkün olduğunda sayı olarak karşılaştırılır."
       },
-      code: 'when command "!secret"\n    if variable "points" is at least 100:\n        reply "Secret unlocked. You are a legend, {name}."\n    else:\n        reply "You need 100 points for this one."'
+      code: 'when command "secret"\n    if variable "points" is at least 100:\n        reply "Secret unlocked. You are a legend, {name}."\n    else:\n        reply "You need 100 points for this one."'
     },
     {
       id: "var-viewers",
@@ -491,20 +511,20 @@
       cat: "obs",
       title: { en: "Switch to a scene on command", tr: "Komutla sahne değiştir" },
       desc: {
-        en: "Needs OBS WebSocket enabled and matching credentials in Settings. The scene name must match exactly.",
-        tr: "OBS WebSocket'in açık ve Ayarlar'daki bilgilerin eşleşiyor olması gerekir. Sahne adı tam olarak eşleşmelidir."
+        en: "Type scene followed by any scene name, for example scene Gaming. Needs OBS WebSocket enabled and matching credentials in Settings; the name must match OBS exactly.",
+        tr: "Komuttan sonra herhangi bir sahne adı yazın, örneğin scene Gaming. OBS WebSocket'in açık ve Ayarlar'daki bilgilerin eşleşiyor olması gerekir; ad OBS ile tam eşleşmelidir."
       },
-      code: 'when command "!game" for admins\n    switch scene to "Gaming"\n    announce "Game time! Switching scenes." as green'
+      code: 'when command "scene" for admins\n    switch scene to "{args}"\n    announce "Switched the stream scene." as green'
     },
     {
       id: "obs-source",
       cat: "obs",
       title: { en: "Hide and show a webcam source", tr: "Webcam kaynağını gizle ve göster" },
       desc: {
-        en: "Toggles the visibility of a named OBS source. Use the exact source name from OBS.",
-        tr: "Adı verilen OBS kaynağının görünürlüğünü değiştirir. OBS'teki kaynak adını tam olarak kullanın."
+        en: "Type sourceoff or sourceon followed by any source name, for example sourceoff Webcam. Use the exact name from OBS.",
+        tr: "sourceoff veya sourceon komutundan sonra kaynak adını yazın, örneğin sourceoff Webcam. OBS'teki adı tam olarak kullanın."
       },
-      code: 'when command "!camoff" for admins\n    hide source "Webcam"\n\nwhen command "!camon" for admins\n    show source "Webcam"'
+      code: 'when command "sourceoff" for admins\n    hide source "{args}"\n\nwhen command "sourceon" for admins\n    show source "{args}"'
     },
     {
       id: "obs-text",
@@ -515,6 +535,16 @@
         tr: "Sahneye dokunmadan bir kaynağın metnini değiştirir. Hızlı güncellemelerden kaçınmak için bekleme süresi ekleyin."
       },
       code: 'when message contains "question" at most once every 5 seconds\n    set text "{name} asks: {content}" on source "Latest"'
+    },
+    {
+      id: "obs-two-texts",
+      cat: "obs",
+      title: { en: "Edit two OBS text sources from chat", tr: "İki OBS metin kaynağını sohbetten düzenle" },
+      desc: {
+        en: "The admin types what should appear after the command and the whole rest of the line becomes the source text. toptext Back in 5 minutes writes any text to TopText, while bottomtext controls a second source. The source names must match OBS exactly.",
+        tr: "Yönetici komuttan sonra görünecek metni yazar ve satırın geri kalanının tamamı kaynak metni olur. toptext 5 dakika sonra dönüyorum herhangi bir metni TopText'e yazar; bottomtext ikinci kaynağı yönetir. Kaynak adları OBS ile tam eşleşmelidir."
+      },
+      code: 'when command "toptext" for admins\n    set text "{args}" on source "TopText"\n\nwhen command "bottomtext" for admins\n    set text "{args}" on source "BottomText"'
     },
     {
       id: "obs-mute-alert",
@@ -544,7 +574,7 @@
         en: "The action sends a named command with arguments over the bridge. The game decides what the arguments mean.",
         tr: "Eylem köprü üzerinden argümanlarla adlandırılmış bir komut gönderir. Argümanların anlamına oyun karar verir."
       },
-      code: 'when command "!flash" for admins\n    send game "flash" with "red"\n    say "Screen flashed!"'
+      code: 'when command "flash" for admins\n    send game "flash" with "red"\n    say "Screen flashed!"'
     },
     {
       id: "speech-phrase",
@@ -568,13 +598,13 @@
     },
     {
       id: "ai-recap",
-      cat: "ai",
-      title: { en: "Summarise the last message with AI", tr: "Son mesajı yapay zekâ ile özetle" },
+      cat: "moderation",
+      title: { en: "Trim very long messages without AI", tr: "Yapay zekâ olmadan çok uzun mesajları kısalt" },
       desc: {
-        en: "Passes the message text into the prompt. Keep the prompt short and always add a cooldown to control cost.",
-        tr: "Mesaj metnini isteme geçirir. İstemi kısa tutun ve maliyeti kontrol etmek için her zaman bekleme süresi ekleyin."
+        en: "Every action and notification is built in. Long introductions are answered with their length and word count, so chat gets a useful summary without spending an AI request.",
+        tr: "Bütün eylemler ve bildirimler yerleşiktir. Uzun tanıtım mesajlarına uzunluk ve kelime sayısıyla yanıt verilir; böylece AI isteği harcamadan sohbet faydalı bir özet alır."
       },
-      code: 'when message is longer than 120 at most once every 30 seconds\n    ask ai "Summarise this chat message in five words: {content}" saving result in "summary"\n    reply "TL;DR: {summary}"'
+      code: 'when message is longer than 120 at most once every 30 seconds\n    reply "That was {chars} characters and {words} words, {name}. Thanks for the detail!"\n    log "{user} sent a long message ({chars} chars)" as info'
     },
 
     /* ---- Advanced multi-block examples --------------------------- */
@@ -586,7 +616,7 @@
         en: "Combines a daily cooldown, a dictionary, a variable check and chat replies. Dictionaries keep one value per viewer; the cooldown limits the command to once an hour.",
         tr: "Günlük bekleme süresini, bir sözlüğü, değişken kontrolünü ve sohbet yanıtlarını birleştirir. Sözlükler izleyici başına bir değer tutar; bekleme süresi komutu saatte bire indirir."
       },
-      code: 'when command "!daily" at most once every 3600 seconds\n    set default in dict "points" key "{user}" to "0"\n    change dict "points" key "{user}" by 10\n    reply "You collected 10 points, {name}!"\n\nwhen command "!spend"\n    if dict "points" key "{user}" is at least 50:\n        change dict "points" key "{user}" by -50\n        say "{name} spent 50 points!"\n    else:\n        reply "You need 50 points first, {name}."'
+      code: 'when command "daily" at most once every 3600 seconds\n    set default in dict "points" key "{user}" to "0"\n    change dict "points" key "{user}" by 10\n    reply "You collected 10 points, {name}!"\n\nwhen command "spend"\n    if dict "points" key "{user}" is at least 50:\n        change dict "points" key "{user}" by -50\n        say "{name} spent 50 points!"\n    else:\n        reply "You need 50 points first, {name}."'
     },
     {
       id: "adv-http-scoreboard",
@@ -596,7 +626,7 @@
         en: "Calls an HTTP endpoint, stores the response in a variable, then sends it to the game and reads it in chat. Add a cooldown so a busy chat does not hammer the endpoint.",
         tr: "Bir HTTP adresini çağırır, yanıtı değişkende saklar, ardından oyuna gönderir ve sohbette okur. Yoğun sohbetin adresi dövmemesi için bekleme süresi ekleyin."
       },
-      code: 'when command "!score" at most once every 30 seconds\n    send http get "http://127.0.0.1:8080/score" saving result in "score"\n    reply "Current score: {score}"\n    send game "show_score" with "value={score}"'
+      code: 'when command "score" at most once every 30 seconds\n    send http get "http://127.0.0.1:8080/score" saving result in "score"\n    reply "Current score: {score}"\n    send game "show_score" with "value={score}"'
     },
     {
       id: "adv-obs-director",
@@ -606,7 +636,7 @@
         en: "Changes the scene, updates a text source and hides the webcam together. A second rule restores everything. Works only when OBS is connected in Settings.",
         tr: "Sahneyi değiştirir, bir metin kaynağını günceller ve kamerayı birlikte gizler. İkinci kural her şeyi geri getirir. Yalnızca Ayarlar'da OBS bağlıyken çalışır."
       },
-      code: 'when command "!brb" for admins\n    switch scene to "BRB"\n    set text "Back in a minute" on source "Title"\n    hide source "Webcam"\n\nwhen command "!back" for admins\n    show source "Webcam"\n    set text "Live now" on source "Title"\n    switch scene to "Main"'
+      code: 'when command "brb" for admins\n    switch scene to "BRB"\n    set text "Back in a minute" on source "Title"\n    hide source "{args}"\n\nwhen command "back" for admins\n    show source "{args}"\n    set text "Live now" on source "Title"\n    switch scene to "Main"'
     },
     {
       id: "adv-hype-train",
@@ -616,7 +646,7 @@
         en: "Shows an alert, plays a video, speaks a line and then clears the screen. The wait gives the video time before cleanup. Keep the media file in the Media page first.",
         tr: "Bir uyarı gösterir, video oynatır, bir cümle söyler ve ardından ekranı temizler. Bekleme, temizlikten önce videoya süre tanır. Medya dosyasını önce Medya sayfasına yükleyin."
       },
-      code: 'when command "!hype" for admins\n    show alert "HYPE TRAIN" for 5 seconds titled "Chat"\n    show video "hype.mp4" for 8 seconds volume 80 at center\n    speak "Hype train incoming!"\n    show text "HYPE" for 3 seconds at center as huge\n    wait 8 seconds\n    stop media\n    clear overlay'
+      code: 'when command "hype" for admins\n    show alert "HYPE TRAIN" for 5 seconds titled "Chat"\n    show video "hype.mp4" for 8 seconds volume 80 at center\n    speak "Hype train incoming!"\n    show text "HYPE" for 3 seconds at center as huge\n    wait 8 seconds\n    stop media\n    clear overlay'
     },
     {
       id: "adv-giveaway-flow",
@@ -626,27 +656,27 @@
         en: "Starts a giveaway, reminds chat, waits for the timer and draws the winner in one rule. The wait runs in the background, so other rules keep working.",
         tr: "Çekilişi başlatır, sohbeti hatırlatır, süreyi bekler ve kazananı tek kuralla seçer. Bekleme arka planda çalışır, diğer kurallar çalışmaya devam eder."
       },
-      code: 'when command "!giveaway" for admins\n    start giveaway for 60 seconds keyword "!join" with 1 winners\n    say "Type !join to enter the giveaway!"\n    wait 60 seconds\n    draw giveaway\n    show text "Winner picked!" for 3 seconds at top as huge'
+      code: 'when command "giveaway" for admins\n    start giveaway for 60 seconds keyword "join" with 1 winner\n    say "Type join to enter the giveaway!"\n    wait 60 seconds\n    draw giveaway\n    show text "Winner picked!" for 3 seconds at top as huge'
     },
     {
       id: "adv-moderation-ladder",
       cat: "moderation",
       title: { en: "Advanced: moderation ladder", tr: "Gelişmiş: kademeli moderasyon" },
       desc: {
-        en: "Uses length, burst and role conditions in one program. Long messages are removed and timed out, a fast chat gets an announcement, and moderators can unban by command.",
-        tr: "Uzunluk, seri mesaj ve rol koşullarını tek programda kullanır. Uzun mesajlar silinip zaman aşımına uğratılır, hızlı sohbete duyuru yapılır, moderatörler komutla yasak kaldırabilir."
+        en: "Uses length, burst and role conditions in one program. Long messages are removed and timed out, a fast chat gets an announcement, and moderators can ban or unban a named viewer by command.",
+        tr: "Uzunluk, seri mesaj ve rol koşullarını tek programda kullanır. Uzun mesajlar silinip zaman aşımına uğratılır, hızlı sohbete duyuru yapılır, moderatörler komutla belirli bir izleyiciyi yasaklayabilir veya yasağı kaldırabilir."
       },
-      code: 'when message is longer than 400\n    delete their message\n    timeout sender for 300 seconds because "too long"\n\nwhen 8 messages in 5 seconds\n    announce "Slow down, chat!" as orange\n\nwhen someone with role moderator\n    say "A moderator is here."\n\nwhen command "!unban" for admins\n    unban user "{content}"\n    reply "Unbanned {content}."'
+      code: 'when message is longer than 400\n    delete their message\n    timeout sender for 300 seconds because "too long"\n\nwhen 8 messages in 5 seconds\n    announce "Slow down, chat!" as orange\n\nwhen someone with role moderator\n    say "A moderator is here."\n\nwhen command "banhammer" for admins\n    ban user "{arg1}" because "{args}"\n\nwhen command "unban" for admins\n    unban user "{arg1}"\n    reply "Unbanned {arg1}."'
     },
     {
-      id: "adv-ai-cohost",
-      cat: "ai",
-      title: { en: "Advanced: AI co-host with a custom judgement", tr: "Gelişmiş: özel kararlı yapay zekâ sunucusu" },
+      id: "adv-obs-text-console",
+      cat: "obs",
+      title: { en: "Ultimate: OBS text console with arguments", tr: "Zirve: argümanlı OBS metin konsolu" },
       desc: {
-        en: "Uses both AI blocks: generate asks for text with a system instruction, while judge offers custom answers (spam, scam, normal) instead of a fixed yes/no. Both need an approved AI provider.",
-        tr: "Her iki yapay zekâ bloğunu kullanır: generate, sistem talimatıyla metin ister; judge ise sabit evet/hayır yerine özel yanıtlar (spam, scam, normal) sunar. İkisi de onaylanmış bir AI sağlayıcısı gerektirir."
+        en: "Controls several OBS text sources from chat. Everything after the command becomes the new text, so toptext Back in 5 minutes writes any message you like. Source names must match OBS exactly; rename TopText, BottomText and ScoreText in the code to your own sources.",
+        tr: "Sohbetten birkaç OBS metin kaynağını yönetir. Komuttan sonraki her şey yeni metin olur; yani toptext 5 dakika sonra dönüyorum istediğiniz mesajı yazar. Kaynak adları OBS ile tam eşleşmelidir; koddaki TopText, BottomText ve ScoreText adlarını kendi kaynaklarınızla değiştirin."
       },
-      code: 'when command "!joke" at most once every 30 seconds\n    ask ai "Tell a short family friendly joke for {name}." with system "You are a Twitch bot. Reply in one sentence." saving result in "joke"\n    say "{joke}"\n\nwhen ai judges "Is this message spam or a scam?" is "spam" from "spam, scam, normal" at most once every 20 seconds\n    delete their message\n    reply "That looks like spam, {name}."'
+      code: 'when command "toptext" for admins\n    set text "{args}" on source "TopText"\n    reply "Top text updated, {name}."\n\nwhen command "bottomtext" for admins\n    set text "{args}" on source "BottomText"\n\nwhen command "scoretext" for admins\n    set text "Score: {args}" on source "ScoreText"\n\nwhen command "cleartexts" for admins\n    set text "" on source "TopText"\n    set text "" on source "BottomText"\n    set text "" on source "ScoreText"'
     },
     {
       id: "adv-functions-greeter",
@@ -656,7 +686,7 @@
         en: "Declares a function once and calls it from two commands with different arguments. Parameters become placeholders, so the same actions serve many rules.",
         tr: "Bir fonksiyonu bir kez tanımlar ve iki komuttan farklı argümanlarla çağırır. Parametreler yer tutucuya dönüşür, böylece aynı eylemler birçok kurala hizmet eder."
       },
-      code: 'function greet with who, message\n    reply "{message}, {who}!"\n    log "Greeted {who}" as info\n\nwhen command "!welcome"\n    call greet with "{name}", "Welcome aboard"\n\nwhen command "!hi"\n    call greet with "{name}", "Hey there"'
+      code: 'function greet with who, message\n    reply "{message}, {who}!"\n    log "Greeted {who}" as info\n\nwhen command "welcome"\n    call greet with "{name}", "Welcome aboard"\n\nwhen command "hi"\n    call greet with "{name}", "Hey there"'
     },
     {
       id: "adv-milestones",
@@ -686,7 +716,7 @@
         en: "Clears the drawing layer, draws a rectangle and text, then shows a short caption. Canvas coordinates are pixels from the top-left corner. Use it for simple games, scoreboards and countdowns.",
         tr: "Çizim katmanını temizler, bir dikdörtgen ve metin çizer, ardından kısa bir altyazı gösterir. Tuval koordinatları sol üst köşeden itibaren pikseldir. Basit oyunlar, skor tabelaları ve geri sayımlar için kullanın."
       },
-      code: 'when command "!doodle" for admins\n    clear canvas\n    draw rect at 10 10 width 120 height 60 color "#6e5f9e"\n    draw text "GG" at 30 30 size 28 color "#ffffff"\n    show text "Doodle sent" for 2 seconds at bottom\n\nwhen command "!wipecanvas" for admins\n    clear canvas\n    reply "Canvas cleared."'
+      code: 'when command "doodle" for admins\n    clear canvas\n    draw rect at 10 10 width 120 height 60 color "#6e5f9e"\n    draw text "GG" at 30 30 size 28 color "#ffffff"\n    show text "Doodle sent" for 2 seconds at bottom\n\nwhen command "wipecanvas" for admins\n    clear canvas\n    reply "Canvas cleared."'
     },
     {
       id: "adv-obs-raw-request",
@@ -696,7 +726,7 @@
         en: "Sends an obs-websocket request by name with JSON fields, and a second rule stops playback and clears the overlay. Use this for OBS features that do not have their own block.",
         tr: "Adı ve JSON alanlarıyla doğrudan bir obs-websocket isteği gönderir; ikinci kural oynatmayı durdurup kaplamayı temizler. Kendi bloğu olmayan OBS özellikleri için kullanın."
       },
-      code: 'when command "!obsdebug" for admins\n    obs request "GetSceneList" with "{}"\n    log "OBS scene list requested" as info\n\nwhen command "!panic" for admins\n    stop obs\n    clear media\n    clear overlay\n    reply "Everything stopped."'
+      code: 'when command "obsdebug" for admins\n    obs request "GetSceneList" with "{}"\n    log "OBS scene list requested" as info\n\nwhen command "panic" for admins\n    stop obs\n    clear media\n    clear overlay\n    reply "Everything stopped."'
     },
     {
       id: "adv-dict-maintenance",
@@ -706,7 +736,7 @@
         en: "Deletes one dictionary key, clears a whole dictionary, and uses the advanced Python escape hatch for a value the normal blocks do not cover. Admin-only commands keep it safe.",
         tr: "Tek bir sözlük anahtarını siler, tüm sözlüğü temizler ve normal blokların kapsamadığı bir değer için gelişmiş Python kaçış kapısını kullanır. Yalnızca yönetici komutları onu güvenli tutar."
       },
-      code: 'when command "!purgepoints" for admins\n    delete dict "points" key "{content}"\n    reply "Removed the points entry for {content}."\n\nwhen command "!resetpoints" for admins\n    clear dict "points"\n    say "The points dictionary is empty again."\n\nwhen command "!flag" for admins\n    run code "bot.vars[\'flagged\'] = True"\n    log "Manual flag stored" as warning'
+      code: 'when command "purgepoints" for admins\n    delete dict "points" key "{content}"\n    reply "Removed the points entry for {content}."\n\nwhen command "resetpoints" for admins\n    clear dict "points"\n    say "The points dictionary is empty again."\n\nwhen command "flag" for admins\n    run code "bot.vars[\'flagged\'] = True"\n    log "Manual flag stored" as warning'
     },
     {
       id: "adv-logic-combinations",
@@ -726,57 +756,57 @@
         en: "The first rule rolls a weighted outcome: 70% common, 25% rare, 5% legendary. Percentages are relative, so 20 and 30 behave like 40% and 60%. The second rule uses 'when always' with a five-minute cooldown for a rotating reminder that does not flood chat.",
         tr: "İlk kural ağırlıklı bir sonuç seçer: %70 sıradan, %25 nadir, %5 efsanevi. Yüzdeler birbirine göredir; 20 ve 30, %40 ve %60 gibi çalışır. İkinci kural, sohbeti doldurmayan, beş dakikada bir çalışan bir hatırlatma için 'when always' kullanır."
       },
-      code: 'when command "!loot" at most once every 15 seconds\n    random branch:\n        70%:\n            reply "Common item for {name}."\n        25%:\n            reply "Rare item for {name}!"\n        5%:\n            reply "Legendary item for {name}!"\n            announce "{name} found a legendary!" as purple\n\nwhen always at most once every 300 seconds\n    say "Follow the channel so you never miss a stream!"'
+      code: 'when command "loot" at most once every 15 seconds\n    random branch:\n        70%:\n            reply "Common item for {name}."\n        25%:\n            reply "Rare item for {name}!"\n        5%:\n            reply "Legendary item for {name}!"\n            announce "{name} found a legendary!" as purple\n\nwhen always at most once every 300 seconds\n    say "Follow the channel so you never miss a stream!"'
     },
     {
       id: "adv-boss-raid",
       cat: "games",
       title: { en: "Ultimate: co-op boss raid", tr: "Zirve: ortak boss baskını" },
       desc: {
-        en: "Chat fights one shared boss whose health lives in a dictionary. Every !attack rolls a normal, heavy or critical hit (55/30/15), the weapon name comes from the command arguments, and the killing blow is announced to everyone. An admin can spawn a new boss when the raid is over.",
-        tr: "Sohbet, canı bir sözlükte tutulan tek bir bossa karşı savaşır. Her !attack normal, ağır ya da kritik vuruş için zar atar (55/30/15), silah adı komut argümanlarından gelir ve son vuruş herkese duyurulur. Baskın bitince yönetici yeni bir boss çağırabilir."
+        en: "Chat fights one shared boss whose health lives in a dictionary. Every attack rolls a normal, heavy or critical hit (55/30/15), the weapon name comes from the command arguments, and the killing blow is announced to everyone. An admin can spawn a new boss when the raid is over.",
+        tr: "Sohbet, canı bir sözlükte tutulan tek bir bossa karşı savaşır. Her attack normal, ağır ya da kritik vuruş için zar atar (55/30/15), silah adı komut argümanlarından gelir ve son vuruş herkese duyurulur. Baskın bitince yönetici yeni bir boss çağırabilir."
       },
-      code: 'when command "!join"\n    set default in dict "boss" key "hp" to "1000"\n    set default in dict "boss" key "{user}" to "ready"\n    reply "You are in the raid, {name}. Type !attack sword to hit the boss."\n\nwhen command "!attack"\n    if dict "boss" key "hp" is at most 0:\n        reply "The boss is already down. An admin can start a new raid."\n    else:\n        random branch:\n            55%:\n                change dict "boss" key "hp" by -10\n                reply "{name} strikes with {arg1} for 10 damage."\n            30%:\n                change dict "boss" key "hp" by -25\n                announce "{name} lands a heavy hit for 25!" as orange\n            15%:\n                change dict "boss" key "hp" by -60\n                announce "{name} finds a weak point for 60 damage!" as purple\n        if dict "boss" key "hp" is at most 0:\n            announce "The boss falls! Everyone who joined wins." as green\n\nwhen command "!newboss" for admins\n    set dict "boss" key "hp" to "1000"\n    announce "A new boss appears with 1000 health!" as purple'
+      code: 'when command "join"\n    set default in dict "boss" key "hp" to "1000"\n    set default in dict "boss" key "{user}" to "ready"\n    reply "You are in the raid, {name}. Type attack sword to hit the boss."\n\nwhen command "attack"\n    if dict "boss" key "hp" is at most 0:\n        reply "The boss is already down. An admin can start a new raid."\n    else:\n        random branch:\n            55%:\n                change dict "boss" key "hp" by -10\n                reply "{name} strikes with {arg1} for 10 damage."\n            30%:\n                change dict "boss" key "hp" by -25\n                announce "{name} lands a heavy hit for 25!" as orange\n            15%:\n                change dict "boss" key "hp" by -60\n                announce "{name} finds a weak point for 60 damage!" as purple\n        if dict "boss" key "hp" is at most 0:\n            announce "The boss falls! Everyone who joined wins." as green\n\nwhen command "newboss" for admins\n    set dict "boss" key "hp" to "1000"\n    announce "A new boss appears with 1000 health!" as purple'
     },
     {
       id: "adv-market-economy",
       cat: "variables",
       title: { en: "Ultimate: player market with arguments", tr: "Zirve: argümanlı oyuncu pazarı" },
       desc: {
-        en: "A daily-gold economy where viewers buy anything they name: !buy potion, !buy diamond sword. The whole argument list is echoed back ({args}), the purchase is charged against the player's dictionary balance, and the cooldown makes the daily reward truly daily.",
-        tr: "İzleyicilerin adını söylediği her şeyi satın aldığı günlük altın ekonomisi: !buy iksir, !buy elmas kılıç. Argümanların tamamı geri yansıtılır ({args}), satın alma oyuncunun sözlük bakiyesinden düşülür ve bekleme süresi günlük ödülü gerçekten günlük yapar."
+        en: "A daily-gold economy where viewers buy anything they name: buy potion, buy diamond sword. The whole argument list is echoed back ({args}), the purchase is charged against the player's dictionary balance, and the cooldown makes the daily reward truly daily.",
+        tr: "İzleyicilerin adını söylediği her şeyi satın aldığı günlük altın ekonomisi: buy iksir, buy elmas kılıç. Argümanların tamamı geri yansıtılır ({args}), satın alma oyuncunun sözlük bakiyesinden düşülür ve bekleme süresi günlük ödülü gerçekten günlük yapar."
       },
-      code: 'when command "!daily" at most once every 86400 seconds\n    set default in dict "gold" key "{user}" to "0"\n    change dict "gold" key "{user}" by 100\n    reply "Daily reward claimed, {name}! Try !buy potion."\n\nwhen command "!buy"\n    if dict "gold" key "{user}" is at least 50:\n        change dict "gold" key "{user}" by -50\n        set default in dict "inventory" key "{user}" to "nothing"\n        reply "Bought {args} for 50 gold, {name}. Use it well!"\n    else:\n        reply "Not enough gold for {args}, {name}. Claim !daily first."\n\nwhen command "!wallet"\n    reply "{name}, your wallet: 0 or more gold. Spend it with !buy."'
+      code: 'when command "daily" at most once every 86400 seconds\n    set default in dict "gold" key "{user}" to "0"\n    change dict "gold" key "{user}" by 100\n    reply "Daily reward claimed, {name}! Try buy potion."\n\nwhen command "buy"\n    if dict "gold" key "{user}" is at least 50:\n        change dict "gold" key "{user}" by -50\n        set default in dict "inventory" key "{user}" to "nothing"\n        reply "Bought {args} for 50 gold, {name}. Use it well!"\n    else:\n        reply "Not enough gold for {args}, {name}. Claim daily first."\n\nwhen command "wallet"\n    reply "{name}, your wallet: 0 or more gold. Spend it with buy."'
     },
     {
       id: "adv-heist-night",
       cat: "games",
       title: { en: "Ultimate: heist night with an alarm meter", tr: "Zirve: alarm ölçerli soygun gecesi" },
       desc: {
-        en: "A cooperative event with a shared alarm counter. Each !noise pushes the meter up 10; at 50 the alarm fires, resets, and everyone is warned. When an admin opens !vault, a weighted roll decides whether the crew escapes with the gold.",
-        tr: "Ortak bir alarm sayacı olan işbirlikçi bir etkinlik. Her !noise ölçeri 10 artırır; 50'de alarm çalar, sıfırlanır ve herkes uyarılır. Yönetici !vault açtığında ağırlıklı bir zar ekibin altınla kaçıp kaçamadığını belirler."
+        en: "A cooperative event with a shared alarm counter. Each noise pushes the meter up 10; at 50 the alarm fires, resets, and everyone is warned. When an admin opens vault, a weighted roll decides whether the crew escapes with the gold.",
+        tr: "Ortak bir alarm sayacı olan işbirlikçi bir etkinlik. Her noise ölçeri 10 artırır; 50'de alarm çalar, sıfırlanır ve herkes uyarılır. Yönetici vault açtığında ağırlıklı bir zar ekibin altınla kaçıp kaçamadığını belirler."
       },
-      code: 'when command "!heist"\n    set default in dict "heist" key "{user}" to "in"\n    reply "You joined the heist, {name}. Type !noise to test the alarm."\n\nwhen command "!noise"\n    change dict "heist" key "alarm" by 10\n    if dict "heist" key "alarm" is at least 50:\n        announce "The alarm is blaring! Everyone scram!" as orange\n        change dict "heist" key "alarm" by -50\n    else:\n        reply "The alarm is rising, {name}. Careful."\n\nwhen command "!vault" for admins\n    random branch:\n        65%:\n            announce "The crew escapes with the gold!" as green\n        35%:\n            announce "Security catches the crew at the door!" as purple\n    clear dict "heist"'
+      code: 'when command "heist"\n    set default in dict "heist" key "{user}" to "in"\n    reply "You joined the heist, {name}. Type noise to test the alarm."\n\nwhen command "noise"\n    change dict "heist" key "alarm" by 10\n    if dict "heist" key "alarm" is at least 50:\n        announce "The alarm is blaring! Everyone scram!" as orange\n        change dict "heist" key "alarm" by -50\n    else:\n        reply "The alarm is rising, {name}. Careful."\n\nwhen command "vault" for admins\n    random branch:\n        65%:\n            announce "The crew escapes with the gold!" as green\n        35%:\n            announce "Security catches the crew at the door!" as purple\n    clear dict "heist"'
     },
     {
       id: "adv-text-adventure",
       cat: "commands",
       title: { en: "Ultimate: text adventure with functions", tr: "Zirve: fonksiyonlu metin macerası" },
       desc: {
-        en: "Builds a tiny adventure on top of a function. describe() takes a place and an item, replies with both and writes a log line. Every explorer has their own progress counter in a dictionary; on the third step they reach the dragon cave, and the item they find is whatever they typed after !explore.",
-        tr: "Bir fonksiyonun üzerine küçük bir macera kurar. describe() bir yer ve bir eşya alır, ikisini de yanıtlar ve günlüğe yazar. Her kâşifin sözlükte kendi ilerleme sayacı vardır; üçüncü adımda ejderha mağarasına ulaşırlar ve buldukları eşya !explore'dan sonra yazdıkları şeydir."
+        en: "Builds a tiny adventure on top of a function. describe() takes a place and an item, replies with both and writes a log line. Every explorer has their own progress counter in a dictionary; on the third step they reach the dragon cave, and the item they find is whatever they typed after explore.",
+        tr: "Bir fonksiyonun üzerine küçük bir macera kurar. describe() bir yer ve bir eşya alır, ikisini de yanıtlar ve günlüğe yazar. Her kâşifin sözlükte kendi ilerleme sayacı vardır; üçüncü adımda ejderha mağarasına ulaşırlar ve buldukları eşya explore'dan sonra yazdıkları şeydir."
       },
-      code: 'function describe with place, item\n    reply "You arrive at {place} and spot {item}."\n    log "Explored {place}" as info\n\nwhen command "!explore"\n    set default in dict "explore" key "{user}" to "0"\n    change dict "explore" key "{user}" by 1\n    if dict "explore" key "{user}" is at least 3:\n        call describe with "the dragon cave", "a golden sword"\n        announce "{name} reached the dragon cave!" as purple\n        set dict "explore" key "{user}" to "0"\n    else:\n        reply "You wander deeper, {name}."\n        call describe with "a dark forest", "{args}"'
+      code: 'function describe with place, item\n    reply "You arrive at {place} and spot {item}."\n    log "Explored {place}" as info\n\nwhen command "explore"\n    set default in dict "explore" key "{user}" to "0"\n    change dict "explore" key "{user}" by 1\n    if dict "explore" key "{user}" is at least 3:\n        call describe with "the dragon cave", "a golden sword"\n        announce "{name} reached the dragon cave!" as purple\n        set dict "explore" key "{user}" to "0"\n    else:\n        reply "You wander deeper, {name}."\n        call describe with "a dark forest", "{args}"'
     },
     {
       id: "adv-auction-house",
       cat: "variables",
-      title: { en: "Ultimate: auction house with escalating bids", tr: "Zirve: artan teklifli açık artırma" },
+      title: { en: "Ultimate: open auction house with any bid", tr: "Zirve: serbest teklifli açık artırma" },
       desc: {
-        en: "An admin opens a lot with !auction rare loot; the lot name comes from the arguments. Bids are three fixed commands and each one checks the stored high bid before announcing a new leader. !sold closes the auction and clears the board for the next lot.",
-        tr: "Yönetici !auction nadir ganimet ile bir parti açar; parti adı argümanlardan gelir. Teklifler üç sabit komuttur ve her biri yeni lideri duyurmadan önce sözlükteki en yüksek teklifi kontrol eder. !sold açık artırmayı kapatır ve tahtayı sonraki parti için temizler."
+        en: "An admin opens a lot with auction rare loot; the lot name is whatever follows the command. Anyone bids any whole amount with bid 50. The rule checks the bidder's gold balance and the current high bid in dictionaries, so no fixed bid buttons are needed. sold charges the winner and clears the board.",
+        tr: "Yönetici auction nadir ganimet ile bir parti açar; parti adı komuttan sonra yazılan her şeydir. Herkes bid 50 gibi istediği tam sayı teklifi verebilir. Kural, teklif verenin altın bakiyesini ve sözlükteki güncel en yüksek teklifi kontrol eder; sabit teklif düğmelerine gerek yoktur. sold kazananın altınını düşer ve tahtayı temizler."
       },
-      code: 'when command "!auction" for admins\n    set dict "auction" key "high" to "0"\n    announce "Auction started for {args}! Bid with !bid10, !bid25 or !bid50." as blue\n\nwhen command "!bid10"\n    if dict "auction" key "high" is at least 10:\n        reply "10 gold is too low, {name}."\n    else:\n        set dict "auction" key "high" to "10"\n        announce "{name} bids 10 gold!" as orange\n\nwhen command "!bid25"\n    if dict "auction" key "high" is at least 25:\n        reply "25 gold is too low, {name}."\n    else:\n        set dict "auction" key "high" to "25"\n        announce "{name} bids 25 gold!" as orange\n\nwhen command "!bid50"\n    if dict "auction" key "high" is at least 50:\n        reply "50 gold is too low, {name}."\n    else:\n        set dict "auction" key "high" to "50"\n        announce "{name} bids 50 gold!" as orange\n\nwhen command "!sold" for admins\n    announce "Going once, going twice, sold!" as green\n    set dict "auction" key "high" to "0"'
+      code: 'when first message\n    set default in dict "gold" key "{user}" to "100"\n\nwhen command "auction" for admins\n    set dict "auction" key "high" to "0"\n    set dict "auction" key "leader" to ""\n    set dict "auction" key "item" to "{args}"\n    announce "Auction for {args}! Bid with bid 50." as blue\n\nwhen command "bid"\n    set default in dict "gold" key "{user}" to "100"\n    if dict "gold" key "{user}" is at least {arg1}:\n        if dict "auction" key "high" is at least {arg1}:\n            reply "{arg1} is not enough; the current bid is {dict.auction.high}, {name}."\n        else:\n            set dict "auction" key "high" to "{arg1}"\n            set dict "auction" key "leader" to "{user}"\n            announce "{name} bids {arg1} gold for {dict.auction.item}!" as orange\n    else:\n        reply "You only have {dict.gold.{user}} gold, {name}."\n\nwhen command "sold" for admins\n    if dict "auction" key "leader" is not "":\n        change dict "gold" key "{dict.auction.leader}" by "-{dict.auction.high}"\n        announce "SOLD to {dict.auction.leader} for {dict.auction.high} gold!" as green\n    else:\n        announce "No bids, the lot stays unsold." as blue\n    set dict "auction" key "high" to "0"\n    set dict "auction" key "leader" to ""'
     }
   ];
 })();

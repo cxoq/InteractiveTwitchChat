@@ -3,6 +3,9 @@ config.yaml
 .env
 *.token
 
+# Local Studio data folder (config, programs, profiles, WebView cache)
+/InteractiveTwitchChat/
+
 # Logs
 logs/
 *.log

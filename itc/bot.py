@@ -232,7 +232,7 @@ class InteractiveBot:
     # ------------------------------------------------------------------
     # Games
     # ------------------------------------------------------------------
-    async def start_raffle(self, *, duration: float = 120.0, keyword: str = "!join",
+    async def start_raffle(self, *, duration: float = 120.0, keyword: str = "join",
                            winners: int = 1) -> Raffle:
         if self.active_raffle and self.active_raffle.active:
             await self.active_raffle.stop_timer()

@@ -56,6 +56,7 @@ from .extras import (
     ObsRequestAction,
     PythonCodeAction,
     RandomBranchAction,
+    RandomVariableAction,
     RepeatAction,
     RoleTrigger,
     SaidWordTrigger,
@@ -182,7 +183,7 @@ def _trigger(trigger: Trigger | None) -> dict[str, Any] | None:
         return _block("cond_role", {"ROLE": roles[0] if roles else "regular"})
     if isinstance(trigger, ChatCommandTrigger):
         return _block("cond_command", {
-            "COMMAND": trigger.prefix + trigger.command,
+            "COMMAND": trigger.command,
             "WHO": "admin" if trigger.admin_only else "everyone",
         })
     if isinstance(trigger, FirstMessageTrigger):
@@ -338,6 +339,10 @@ def _action(action: Action | None) -> dict[str, Any] | None:
     if isinstance(action, SetVariableAction):
         return _block("act_set_var", {
             "VAR": action.var_name, "VALUE": action.value,
+        })
+    if isinstance(action, RandomVariableAction):
+        return _block("act_set_var_random", {
+            "VAR": action.var_name, "MIN": action.low, "MAX": action.high,
         })
     if isinstance(action, ChangeVariableAction):
         return _block("act_change_var", {

@@ -20,7 +20,9 @@ rem Optional upgrade; a blocked network must not kill the build.
 python -m pip install --upgrade pip >nul 2>&1
 
 echo Installing dependencies...
-pip install -r requirements.txt pyinstaller
+rem Use "python -m pip": the pip.exe shim can report a non-zero exit code
+rem for the vendored pywebview wheel even when every dependency is installed.
+python -m pip install -r requirements.txt pyinstaller
 if errorlevel 1 goto :error
 
 rem Remove the previous build first, so an old .exe can never be shipped by

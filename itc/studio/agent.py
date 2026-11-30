@@ -140,7 +140,7 @@ Available blocks:
 Rules for the "code" string:
 - Use the simple rule language: "when <condition>" on its own line, then
   indented actions, blank line between rules.
-- Markers: command !hello, contains "text", first message, user name,
+- Markers: command hello, contains "text", first message, user name,
   chance 10%, every 5 messages, message count is 3, viewer count >= 10,
   message feels negative, ai judges "question".
 - Actions: reply "text", send chat "text", timeout 600 "reason",

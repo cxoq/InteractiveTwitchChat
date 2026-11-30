@@ -179,5 +179,36 @@ class PartialApplyTest(unittest.TestCase):
                 runtime.profile_store.close()
 
 
+class ProgramModeTest(unittest.TestCase):
+
+    def test_writing_the_code_preview_back_keeps_code_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = StudioRuntime(Path(tmp))
+            try:
+                source = (
+                    'when command "alpha"\n'
+                    '    reply "alpha"\n'
+                    '\n'
+                    'when command "beta"\n'
+                    '    reply "beta"\n'
+                )
+                saved = asyncio.run(runtime.save_code_source(source))
+                self.assertEqual(saved["ruleCount"], 2)
+                preview = runtime.get_program()["workspace"]
+
+                # Opening the Editor and letting a stray change event write
+                # the unchanged preview must not replace the Code program.
+                result = asyncio.run(runtime.save_program_workspace(
+                    {"workspace": preview}
+                ))
+                self.assertEqual(result["mode"], "dsl")
+                self.assertEqual(result["ruleCount"], 2)
+                self.assertEqual(runtime.program_mode, "dsl")
+                self.assertEqual([row["name"] for row in runtime._rule_rows()],
+                                 ["command alpha", "command beta"])
+            finally:
+                runtime.profile_store.close()
+
+
 if __name__ == "__main__":
     unittest.main()

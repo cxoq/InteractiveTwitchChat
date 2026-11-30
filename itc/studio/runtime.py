@@ -10,10 +10,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
-import webbrowser
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -26,7 +26,7 @@ from ..config import Config, ConfigError
 from ..dicts import DictStore
 from ..events import ChatMessage
 from ..media import guess_kind
-from ..obs import OBSController
+from ..obs import OBSController, discover_obs_settings
 from ..overlay import OverlayServer
 from ..profiles import ProfileStore
 from ..simulate import ChatSimulator
@@ -48,6 +48,7 @@ from .config_store import (
 )
 from .defaults import empty_workspace, starter_workspace
 from .dsl import EXAMPLES, STARTER_CODE, compile_dsl
+from .external import open_url
 from .paths import overlay_assets_dir
 from .presets import presets_payload
 
@@ -141,6 +142,7 @@ class StudioRuntime:
         self._started_event = asyncio.Event()
         self._log_handler: StudioLogHandler | None = None
         self._file_handler: logging.Handler | None = None
+        self.log_file: Path | None = None
         self.on_quit: Callable[[], None] | None = None
         self._shutting_down = False
         # Overlay running for the dashboard test buttons even when the bot is
@@ -205,19 +207,33 @@ class StudioRuntime:
         if self._log_handler is None:
             self._log_handler = StudioLogHandler(self)
             root.addHandler(self._log_handler)
-        log_file = self.data_dir / "logs" / "studio.log"
+        candidates = [self.data_dir / "logs" / "studio.log"]
         try:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
+            candidates.append(
+                Path(tempfile.gettempdir()) / "InteractiveTwitchChat" / "studio.log"
+            )
+        except Exception:  # noqa: BLE001 - temp folder is best effort
+            pass
+        if self._file_handler is None:
+            for log_file in candidates:
+                try:
+                    log_file.parent.mkdir(parents=True, exist_ok=True)
+                    self._file_handler = logging.handlers.RotatingFileHandler(
+                        log_file, maxBytes=2_000_000, backupCount=3,
+                        encoding="utf-8",
+                    )
+                    self._file_handler.setFormatter(logging.Formatter(
+                        "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+                    ))
+                    root.addHandler(self._file_handler)
+                    self.log_file = log_file
+                    break
+                except OSError:
+                    self._file_handler = None
+                    continue
             if self._file_handler is None:
-                self._file_handler = logging.handlers.RotatingFileHandler(
-                    log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8",
-                )
-                self._file_handler.setFormatter(logging.Formatter(
-                    "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
-                ))
-                root.addHandler(self._file_handler)
-        except OSError:
-            log.exception("Could not open the Studio log file")
+                log.error("Could not open the Studio log file; "
+                          "continuing without one")
         if not getattr(sys, "frozen", False) and sys.stderr and sys.stderr.isatty():
             has_console = any(
                 isinstance(h, logging.StreamHandler)
@@ -493,7 +509,7 @@ class StudioRuntime:
         wait_task = asyncio.create_task(self._started_event.wait())
         try:
             done, _ = await asyncio.wait(
-                {task, wait_task}, timeout=35.0,
+                {task, wait_task}, timeout=10.0,
                 return_when=asyncio.FIRST_COMPLETED,
             )
         finally:
@@ -547,7 +563,7 @@ class StudioRuntime:
         except Exception:
             log.exception("Bot stop failed")
         try:
-            await asyncio.wait_for(asyncio.shield(session.task), timeout=20)
+            await asyncio.wait_for(asyncio.shield(session.task), timeout=8)
         except (asyncio.TimeoutError, asyncio.CancelledError):
             session.task.cancel()
             await asyncio.gather(session.task, return_exceptions=True)
@@ -697,7 +713,35 @@ class StudioRuntime:
             self.code_saved_at = 0.0
 
     def get_program(self) -> dict[str, Any]:
-        return load_program(self.data_dir)
+        """Return the saved program, with the block copy kept in sync.
+
+        The Code tab and the Editor tab share one project.  When the active
+        mode is the Simple language, the block workspace is regenerated from
+        that source so opening the Editor never shows an older, unrelated
+        program (and never overwrites the active rules by accident).
+        """
+        program = load_program(self.data_dir)
+        if _program_mode(program) == "dsl":
+            try:
+                from .blockify import program_to_workspace
+                compiled = self._compile_code(load_code(self.data_dir))
+                program["workspace"] = program_to_workspace(compiled)
+            except Exception:  # noqa: BLE001
+                log.exception("Could not build a block preview of the code")
+        return program
+
+    def _storage_failure(self, exc: OSError) -> dict[str, Any]:
+        """Report a failed write instead of letting aiohttp return a 500."""
+        log.error("Could not write Studio files in %s: %s", self.data_dir, exc)
+        return {
+            "ok": False,
+            "error": str(exc) or exc.__class__.__name__,
+            "code": "storage",
+            "dataDir": str(self.data_dir),
+            "issues": [],
+            "ruleCount": 0,
+            "applied": False,
+        }
 
     async def save_program_workspace(self, workspace: dict[str, Any],
                                      *, apply: bool = True) -> dict[str, Any]:
@@ -710,6 +754,21 @@ class StudioRuntime:
         meta.setdefault("version", 1)
         meta["mode"] = "blocks"
         package["meta"] = meta
+
+        # The Editor receives a block preview of the Code program.  If that
+        # preview is written back unchanged (a stray change event, or the tab
+        # being opened), keep the Code program active instead of silently
+        # switching modes and replacing its rules with a stale copy.
+        current = load_program(self.data_dir)
+        if _program_mode(current) == "dsl" and _same_workspace(
+            current.get("workspace"), package.get("workspace")
+        ):
+            compiled = self._compile_saved(current)
+            self.program_mode = "dsl"
+            self._remember_program(compiled, current)
+            result = compiled.to_dict()
+            result.update({"ok": True, "applied": True, "mode": "dsl"})
+            return result
         try:
             compiled = self._compile(package)
         except Exception as exc:  # noqa: BLE001
@@ -717,7 +776,10 @@ class StudioRuntime:
             return {"ok": False, "error": str(exc), "issues": [],
                     "ruleCount": 0, "applied": False}
 
-        save_program(self.data_dir, package)
+        try:
+            save_program(self.data_dir, package)
+        except OSError as exc:
+            return self._storage_failure(exc)
         self.program_mode = "blocks"
         self._remember_program(compiled, package)
 
@@ -772,14 +834,22 @@ class StudioRuntime:
             return {"ok": False, "error": str(exc), "issues": [],
                     "ruleCount": 0, "applied": False}
 
-        save_code(self.data_dir, source)
         program = load_program(self.data_dir)
         meta = dict(program.get("meta") or {})
         meta.setdefault("format", "itc-studio")
         meta.setdefault("version", 1)
         meta["mode"] = "dsl"
         program["meta"] = meta
-        save_program(self.data_dir, program)
+        try:
+            from .blockify import program_to_workspace
+            program["workspace"] = program_to_workspace(compiled)
+        except Exception:  # noqa: BLE001
+            log.exception("Could not mirror the code into the block workspace")
+        try:
+            save_code(self.data_dir, source)
+            save_program(self.data_dir, program)
+        except OSError as exc:
+            return self._storage_failure(exc)
         self.program_mode = "dsl"
         self._remember_program(compiled, program)
 
@@ -798,7 +868,10 @@ class StudioRuntime:
         meta = dict(program.get("meta") or {})
         meta["mode"] = "blocks"
         program["meta"] = meta
-        save_program(self.data_dir, program)
+        try:
+            save_program(self.data_dir, program)
+        except OSError as exc:
+            return self._storage_failure(exc)
         self.program_mode = "blocks"
         compiled = self._compile(program)
         self._remember_program(compiled, program)
@@ -923,6 +996,8 @@ class StudioRuntime:
             self.config = save_config(self.data_dir, payload)
         except ConfigError as exc:
             return {"ok": False, "error": str(exc)}
+        except OSError as exc:
+            return self._storage_failure(exc)
         self.preview_bot = None
         restarted = False
         if self.session and self.session.running:
@@ -940,7 +1015,10 @@ class StudioRuntime:
         return {"ok": True, "restarted": False, "state": self.state()}
 
     async def update_ui(self, payload: dict[str, Any]) -> dict[str, Any]:
-        self.ui = save_ui(self.data_dir, payload)
+        try:
+            self.ui = save_ui(self.data_dir, payload)
+        except OSError as exc:
+            return self._storage_failure(exc)
         self._broadcast("state", state=self.state())
         return {"ok": True, "ui": self.ui}
 
@@ -948,14 +1026,19 @@ class StudioRuntime:
     # Dashboard: rule switches and dictionaries
     # ------------------------------------------------------------------
     def _persist_rule_prefs(self) -> None:
-        self.ui = save_ui(self.data_dir, {
-            "language": self.ui.get("language", "en"),
-            "theme": self.ui.get("theme", "dark"),
-            "sidebar": self.ui.get("sidebar", True),
-            "rulesEnabled": bool(self.rules_enabled),
-            "disabledRules": sorted(self.disabled_rules),
-            "ruleFires": {key: int(value) for key, value in self.rule_fires.items()},
-        })
+        try:
+            self.ui = save_ui(self.data_dir, {
+                "language": self.ui.get("language", "en"),
+                "theme": self.ui.get("theme", "dark"),
+                "sidebar": self.ui.get("sidebar", True),
+                "rulesEnabled": bool(self.rules_enabled),
+                "disabledRules": sorted(self.disabled_rules),
+                "ruleFires": {key: int(value)
+                              for key, value in self.rule_fires.items()},
+            })
+        except OSError:
+            log.warning("Could not persist rule preferences",
+                        exc_info=True)
 
     async def set_rules_enabled(self, enabled: bool) -> dict[str, Any]:
         """Global master switch: pause or resume rule evaluation live."""
@@ -1111,7 +1194,11 @@ class StudioRuntime:
         overlay = self.test_overlay
         self.test_overlay = None
         if overlay is not None:
-            await overlay.stop()
+            # Never let a stuck browser-source connection delay Start/Stop.
+            try:
+                await asyncio.wait_for(overlay.stop(), timeout=3.0)
+            except asyncio.TimeoutError:
+                log.warning("Overlay server did not stop in time; continuing")
 
     def overlay_url(self) -> str:
         config = self.config
@@ -1121,16 +1208,17 @@ class StudioRuntime:
             pass
         return config.overlay.browser_source_url
 
-    async def open_overlay(self) -> dict[str, Any]:
+    async def open_overlay(self, *, open_browser: bool = True) -> dict[str, Any]:
         overlay, error = await self.ensure_test_overlay()
         if overlay is None:
             return {"ok": False, "error": error}
         url = self.overlay_url()
-        try:
-            webbrowser.open(url)
-        except Exception:  # noqa: BLE001
-            log.debug("Could not open the overlay browser", exc_info=True)
-        return {"ok": True, "url": url, "clients": len(overlay._clients)}
+        opened = open_url(url) if open_browser else False
+        warning = ""
+        if open_browser and not opened:
+            warning = "The overlay is running, but no browser could be opened."
+        return {"ok": True, "url": url, "clients": len(overlay._clients),
+                "opened": opened, "warning": warning}
 
     async def test_overlay_media(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Push a sample photo, video, alert or text to the overlay."""
@@ -1178,18 +1266,73 @@ class StudioRuntime:
         if not config.obs.enabled:
             return {"ok": False, "error": "OBS is disabled in Settings."}
         controller = OBSController(config.obs)
+        detected: dict[str, Any] | None = None
         try:
             connected = await controller.connect()
             if not connected:
-                return {"ok": False,
-                        "error": "Could not reach OBS. Is OBS running and is "
-                                 "Tools > WebSocket Server enabled?"}
+                # OBS on this PC may have a newer password than the saved one.
+                # Use the credentials OBS itself stores, then keep them so the
+                # running bot can reconnect without another manual edit.
+                discovered = discover_obs_settings()
+                if discovered and (
+                        discovered["password"] != config.obs.password
+                        or discovered["port"] != config.obs.port
+                        or discovered["host"] != config.obs.host):
+                    await controller.disconnect()
+                    detected = discovered
+                    controller = OBSController(replace(
+                        config.obs,
+                        host=discovered["host"],
+                        port=discovered["port"],
+                        password=discovered["password"],
+                    ))
+                    connected = await controller.connect()
+            if not connected:
+                detail = getattr(controller, "last_error", "")
+                auth = bool(getattr(controller, "auth_failed", False))
+                error = detail or (
+                    "Could not reach OBS. Is OBS running and is "
+                    "Tools > WebSocket Server enabled?"
+                )
+                return {"ok": False, "error": error, "detail": detail,
+                        "authFailed": auth, "url": config.obs.url}
             try:
                 scene = await controller.current_scene()
             except Exception:  # noqa: BLE001
                 scene = ""
+            note = ""
+            if detected:
+                try:
+                    payload = config_to_dict(config)
+                    payload["obs"] = {
+                        **payload["obs"],
+                        "host": detected["host"],
+                        "port": detected["port"],
+                        "password": detected["password"],
+                    }
+                    self.config = save_config(self.data_dir, payload)
+                    config = self.config
+                    self.preview_bot = None
+                    note = ("OBS answered with the server settings saved by "
+                            "OBS on this PC, so the Studio updated its OBS "
+                            "settings. Press Save in Settings to review them.")
+                    log.info("Adopted OBS WebSocket settings from OBS itself.")
+                except (OSError, ConfigError) as exc:
+                    log.warning("Could not save the detected OBS settings: %s",
+                                exc)
+                    note = ("Connected with the OBS settings found on this "
+                            "PC, but they could not be saved. Check the data "
+                            "folder permissions.")
+            elif getattr(controller, "host_fallback", False):
+                note = (f"The saved OBS host {config.obs.host} did not answer; "
+                        "the connection used 127.0.0.1 instead. Update the host "
+                        "in Settings to keep using it.")
             return {"ok": True, "scene": scene or "",
-                    "url": config.obs.url}
+                    "url": config.obs.url,
+                    "host": getattr(controller, "used_host", config.obs.host),
+                    "hostFallback": bool(
+                        getattr(controller, "host_fallback", False)),
+                    "updatedSettings": bool(detected), "note": note}
         except Exception as exc:  # noqa: BLE001
             log.exception("OBS connection test failed")
             return {"ok": False, "error": str(exc) or exc.__class__.__name__}
@@ -1259,6 +1402,14 @@ def _rule_keys(rules: Any) -> list[str]:
         seen[name] = index + 1
         keys.append(f"code:{name}#{index}")
     return keys
+
+
+def _same_workspace(left: Any, right: Any) -> bool:
+    """True when two serialized Blockly workspaces describe the same blocks."""
+    try:
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+    except (TypeError, ValueError):
+        return False
 
 
 def _program_mode(program: dict[str, Any]) -> str:

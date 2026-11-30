@@ -166,7 +166,7 @@ Now run the simulator:
 What you should see:
   - 1000 fake chat messages scrolling in the console.
   - Rules firing: every 10th message shows overlay text, every 25th updates
-    OBS text (skipped because OBS is off), "!dance" triggers an alert, etc.
+    OBS text (skipped because OBS is off), "dance" triggers an alert, etc.
   - When message 1000 arrives, the demo rule announces it and "bans" the
     author. Because simulation is dry-run, nobody is really banned.
   - At the end the program exits by itself.
@@ -358,7 +358,7 @@ The short forms are:
 
   bot.rules.nth(n, action)            fires once on message n
   bot.rules.every_nth(n, action)      fires on n, 2n, 3n, ...
-  bot.rules.keyword("!dance", action) fires when chat contains !dance
+  bot.rules.keyword("dance", action) fires when chat contains dance
   bot.rules.random(0.02, action)      fires with 2% probability per message
   bot.rules.on_message(action)        fires for every message
 
@@ -427,11 +427,11 @@ Change the prefix with commands.prefix in config.yaml.
 
 Open rules.py and add these inside setup(bot). Then restart the bot.
 
-10.1 Play a clip when someone types !dance
+10.1 Play a clip when someone types dance
 
   from itc.actions import play_media
 
-  bot.rules.keyword("!dance", play_media("dance.mp4"))
+  bot.rules.keyword("dance", play_media("dance.mp4"))
 
 Put dance.mp4 in the media/ folder. If OBS is connected it plays there;
 otherwise it plays on the overlay.
@@ -504,7 +504,7 @@ Useful things on ctx:
       async def run(self, ctx):
           import random
           value = random.randint(1, self.sides)
-          await ctx.bot.send(f"🎲 {ctx.display_name} rolled {value}")
+          await ctx.bot.send(f"{ctx.display_name} rolled {value}")
 
   bot.rules.keyword("!roll", RollDice(20))
 
@@ -560,7 +560,7 @@ Use the @bot.command decorator. The function receives a CommandContext.
   @bot.command("roll", usage="roll [sides]", help="Roll a die")
   async def roll(ctx):
       sides = int(ctx.args[0]) if ctx.args and ctx.args[0].isdigit() else 6
-      await ctx.reply(f"🎲 {ctx.display_name} rolled {sides}")
+      await ctx.reply(f"{ctx.display_name} rolled {sides}")
 
 What ctx gives you:
 
@@ -719,7 +719,7 @@ Useful bot helpers (all async unless noted):
   await bot.announce("text")
   await bot.shoutout("user")
   await bot.speak("text")
-  await bot.start_raffle(duration=120, keyword="!join", winners=1)
+  await bot.start_raffle(duration=120, keyword="join", winners=1)
   await bot.start_poll("Question?", ["A", "B"], duration=60)
   await bot.media.enqueue("clip.mp4")
   await bot.obs.set_scene("Main")

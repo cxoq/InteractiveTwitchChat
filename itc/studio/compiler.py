@@ -83,6 +83,7 @@ from .extras import (
     ObsRequestAction,
     PythonCodeAction,
     RandomBranchAction,
+    RandomVariableAction,
     RepeatAction,
     RoleTrigger,
     SetVariableAction,
@@ -437,7 +438,8 @@ class ProgramCompiler:
                 self._compile_condition(_require_child(block, "INNER", "condition"))
             )
         if block_type == "cond_command":
-            name = _required_text(block, "COMMAND", "Command name").lstrip("!")
+            raw_name = _required_text(block, "COMMAND", "Command name").strip()
+            name = raw_name.replace("{prefix}", "").lstrip("!").strip()
             config = self.bot.config.commands
             return ChatCommandTrigger(
                 config.prefix, name,
@@ -667,7 +669,7 @@ class ProgramCompiler:
         if block_type == "act_raffle_start":
             return StartRaffleAction(
                 max(0.0, _number(block, "DURATION", 120)),
-                _text(block, "KEYWORD", "!join").strip() or "!join",
+                _text(block, "KEYWORD", "join").strip() or "join",
                 max(1, int(_number(block, "WINNERS", 1))),
             )
         if block_type == "act_raffle_draw":
@@ -706,6 +708,13 @@ class ProgramCompiler:
             return SetVariableAction(
                 bot, _required_text(block, "VAR", "Variable name").strip(),
                 _text(block, "VALUE"),
+            )
+        if block_type == "act_set_var_random":
+            low = _text(block, "MIN", "0").strip() or "0"
+            high = _text(block, "MAX", "100").strip() or "100"
+            return RandomVariableAction(
+                bot, _required_text(block, "VAR", "Variable name").strip(),
+                low, high,
             )
         if block_type == "act_change_var":
             return ChangeVariableAction(

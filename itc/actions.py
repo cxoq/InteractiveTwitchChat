@@ -41,12 +41,13 @@ class _SafeDict(dict):
         return "{" + key + "}"
 
 
-def message_arguments(content: str, bot: Any = None) -> dict[str, Any]:
+def message_arguments(content: str, bot: Any = None,
+                      command: str = "") -> dict[str, Any]:
     """Expose the words after a command as ``{args}`` and ``{arg1}`` ….
 
-    ``!buy 3 hats`` gives ``{args}`` = ``3 hats``, ``{arg1}`` = ``3`` and
-    ``{arg2}`` = ``hats``.  Plain messages (no command prefix) keep the whole
-    text in ``{args}`` so keyword rules can still read every word.
+    ``buy 3 hats`` and ``!buy 3 hats`` both give ``{args}`` = ``3 hats``,
+    ``{arg1}`` = ``3`` and ``{arg2}`` = ``hats``.  Plain messages keep the
+    whole text in ``{args}`` so keyword rules can still read every word.
     """
     text = str(content or "").strip()
     prefix = "!"
@@ -59,6 +60,10 @@ def message_arguments(content: str, bot: Any = None) -> dict[str, Any]:
     if prefix and text.startswith(prefix):
         parts = text.split(None, 1)
         rest = parts[1] if len(parts) > 1 else ""
+    elif command:
+        parts = text.split(None, 1)
+        if parts and parts[0].lower() == command.lower():
+            rest = parts[1] if len(parts) > 1 else ""
     tokens = rest.split()
     values: dict[str, Any] = {
         "args": rest,
@@ -100,7 +105,25 @@ class ActionContext:
         returned verbatim instead of raising mid-stream.
         """
         content = self.content
+        try:
+            prefix = getattr(
+                getattr(self.bot.config, "commands", None), "prefix", "!"
+            ) or ""
+        except Exception:  # noqa: BLE001
+            prefix = "!"
+        bits = 0
+        event_value: Any = ""
+        event_data: dict[str, Any] = {}
+        if self.message is not None:
+            bits = int(getattr(self.message, "bits", 0) or 0)
+            event_value = getattr(self.message, "event_value", "") or ""
+            event_data = dict(getattr(self.message, "event_data", None) or {})
         data = {
+            "prefix": prefix,
+            "bits": bits,
+            "cheer_bits": bits,
+            "amount": bits or event_value,
+            "value": event_value,
             "user": self.user,
             "name": self.display_name,
             "display_name": self.display_name,
@@ -112,7 +135,11 @@ class ActionContext:
             "words": len(content.split()) if content else 0,
             "chars": len(content) if content else 0,
         }
-        data.update(message_arguments(content, self.bot))
+        for key, value in event_data.items():
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(key)):
+                data.setdefault(str(key), value)
+        data.update(message_arguments(
+            content, self.bot, str(getattr(self.trigger, "command", "") or "")))
         # Function parameters may deliberately shadow the built-in names
         # (for example a parameter called "message").
         data.update(self.extra)

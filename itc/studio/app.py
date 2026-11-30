@@ -65,9 +65,14 @@ def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()
     args = build_parser().parse_args(argv)
 
-    data_dir = prepare_data_dir(
-        Path(args.data_dir).expanduser() if args.data_dir else default_data_dir()
-    )
+    try:
+        data_dir = prepare_data_dir(
+            Path(args.data_dir).expanduser() if args.data_dir else default_data_dir()
+        )
+    except OSError as exc:
+        _fatal("The Studio could not find a writable data folder.\n\n"
+               f"{exc}\n\nChoose a different folder with --data-dir.")
+        return 1
     # pythonnet picks the .NET Framework loader on Windows by default, which
     # fails for the bundled Python.Runtime.dll on modern Python builds.  The
     # CoreCLR loader works both in the virtualenv and in the frozen app, but it

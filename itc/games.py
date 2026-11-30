@@ -23,12 +23,12 @@ WinnerCallback = Callable[[list[ChatMessage]], Awaitable[None] | None]
 class Raffle:
     """Keyword-entry raffle with an optional timer.
 
-    >>> raffle = await bot.start_raffle(duration=120, keyword="!join")
-    >>> # chat types !join ... after 2 minutes the winner is announced
+    >>> raffle = await bot.start_raffle(duration=120, keyword="join")
+    >>> # chat types join ... after 2 minutes the winner is announced
     """
 
     bot: "InteractiveBot"
-    keyword: str = "!join"
+    keyword: str = "join"
     duration: float = 120.0
     winners: int = 1
     announce: bool = True
@@ -42,8 +42,16 @@ class Raffle:
         if not self.active:
             return False
         text = message.content.strip().lower()
-        key = self.keyword.strip().lower()
-        return text == key or text.startswith(key + " ")
+        key = self.keyword.strip().lower().lstrip("!")
+        if not key:
+            return False
+        commands = getattr(getattr(self.bot, "config", None), "commands", None)
+        prefix = str(getattr(commands, "prefix", "!") or "!")
+        keys = {key}
+        if prefix:
+            keys.add((prefix + key).lower())
+        return any(text == candidate or text.startswith(candidate + " ")
+                   for candidate in keys)
 
     def enter(self, message: ChatMessage) -> bool:
         """Add one entry; returns False unless the message matches the keyword."""
@@ -113,7 +121,7 @@ class Raffle:
         log.info("Raffle winners: %s", names)
 
         if announce:
-            await self.bot.send(f"🎉 Raffle winner{'s' if count > 1 else ''}: {names}")
+            await self.bot.send(f"Raffle winner{'s' if count > 1 else ''}: {names}")
             await self.bot.overlay.show_alert(
                 names, duration=8, title="RAFFLE WINNER!"
             )
@@ -196,7 +204,7 @@ class Poll:
         )
         log.info("Poll started: %s", self.question)
         await self.bot.send(
-            f"📊 {self.question} — vote with !vote <option>: {options} "
+            f"{self.question} — vote with !vote <option>: {options} "
             f"({human_duration(self.duration)})"
         )
         await self.bot.overlay.show_text(
@@ -235,7 +243,7 @@ class Poll:
             else:
                 summary = " | ".join(f"{option}: {count}" for option, count in results)
                 winner = results[0][0]
-                await self.bot.send(f"📊 Poll result — {summary}. Winner: {winner}!")
+                await self.bot.send(f"Poll result — {summary}. Winner: {winner}!")
                 await self.bot.overlay.show_alert(
                     f"{winner} ({results[0][1]} votes)", duration=8,
                     title=self.question,

@@ -38,7 +38,7 @@ class Trigger:
 class KeywordTrigger(Trigger):
     """Fires when a message contains a keyword or matches a regex.
 
-    >>> t = KeywordTrigger("!dance")
+    >>> t = KeywordTrigger("dance")
     >>> await t.check(msg("hey !DANCE now"))   # True (case-insensitive)
     """
 

@@ -14,9 +14,9 @@ from itc.media import MediaItem
 from itc.triggers import CooldownTrigger, KeywordTrigger
 
 CLIPS = {
-    "!dance": "dance.mp4",
-    "!fail": "fail.mp4",
-    "!airhorn": "airhorn.mp3",
+    "dance": "dance.mp4",
+    "fail": "fail.mp4",
+    "airhorn": "airhorn.mp3",
 }
 
 

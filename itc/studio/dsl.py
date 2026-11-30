@@ -12,8 +12,8 @@ was used.  The grammar is line based and indentation marks action blocks::
     every 100 messages
         show text "Message {count} from {name}!" for 3 seconds at top
 
-    # !dance with a 10 second cooldown
-    when command "!dance" at most once every 10 seconds
+    # Dance command with a 10 second cooldown
+    when command "dance" at most once every 10 seconds
         play media "dance.mp4"
         show alert "Dance time!"
 
@@ -99,6 +99,7 @@ from .extras import (
     ObsRequestAction,
     PythonCodeAction,
     RandomBranchAction,
+    RandomVariableAction,
     RepeatAction,
     SaidWordTrigger,
     SentimentTrigger,
@@ -573,10 +574,14 @@ def _parse_condition(text: str, bot: "InteractiveBot") -> Trigger:
         r'(?:command|someone types command|someone says command)\s*'
         r'(?:is\s+)?"([^"]+)"(?:\s+for\s+admins)?', text, re.I)
     if match:
-        name = match.group(1).strip().lstrip("!")
+        name = match.group(1).strip()
+        if name.startswith("{prefix}"):
+            name = name[len("{prefix}"):]
+        name = name.lstrip("!")
         if not name:
             raise DslError("bad_command",
-                           'Write the command name, for example "!dance".')
+                           'Write the command name without the prefix, for '
+                           'example "dance".')
         config = bot.config.commands
         return ChatCommandTrigger(
             config.prefix, name,
@@ -806,7 +811,8 @@ def _parse_action(text: str, bot: "InteractiveBot",
     if first == "ban":
         cursor.accept("ban")
         cursor.accept("the")
-        if cursor.accept("sender", "author", "them"):
+        named = bool(cursor.accept("user", "viewer"))
+        if not named and cursor.accept("sender", "author", "them"):
             reason = _read_reason(cursor)
             cursor.finish()
             return _tag(ban_author(reason), "act_ban_author", REASON=reason)
@@ -1235,6 +1241,25 @@ def _parse_set(cursor: _Cursor, bot: "InteractiveBot") -> Action:
     if cursor.accept("variable"):
         name = cursor.text("the variable name")
         cursor.expect("to")
+        if cursor.accept("random", "rand"):
+            cursor.accept("between")
+            low = cursor.literal("the minimum value")
+            cursor.accept("and")
+            high = cursor.literal("the maximum value")
+            cursor.finish()
+            for value in (low, high):
+                if "{" in value:
+                    continue  # a variable or dict placeholder, rendered later
+                try:
+                    float(value)
+                except ValueError:
+                    raise DslError(
+                        "bad_number",
+                        "Write two numbers after 'random', for example "
+                        "'set variable roll to random 1 6'.",
+                        params={"value": value},
+                    ) from None
+            return RandomVariableAction(bot, name, low, high)
         value = cursor.literal("the value")
         cursor.finish()
         return SetVariableAction(bot, name, value)
@@ -1277,22 +1302,41 @@ def _parse_game(cursor: _Cursor) -> Action:
     verb = cursor.accept("start", "draw", "cancel", "end")
     if verb == "start":
         if cursor.accept("giveaway", "raffle"):
-            duration = 120.0
-            keyword = "!join"
-            winners = 1
+            duration: Any = "120"
+            keyword = "join"
+            winners: Any = "1"
+
+            def game_value(what: str) -> str:
+                token = cursor.peek()
+                if token is None:
+                    raise DslError("bad_number", f"Expected a {what} here.")
+                if token.kind == "number":
+                    return _num_text(cursor.number(what))
+                if token.kind in ("word", "string") and "{" in token.value:
+                    return cursor.literal(what)
+                raise DslError("bad_number", f"Expected a {what} here.")
+
             while not cursor.done():
                 if cursor.accept("for"):
-                    duration = cursor.number("duration in seconds")
+                    duration = game_value("duration in seconds")
+                    cursor.accept("seconds", "second", "s")
                 elif cursor.accept("keyword"):
                     keyword = cursor.text("the entry keyword")
                 elif cursor.accept("with"):
-                    if cursor.peek() and cursor.peek().kind == "number":
-                        winners = max(1, int(cursor.number("winner count")))
+                    token = cursor.peek()
+                    next_word = cursor.peek_word(1)
+                    is_count = bool(token and token.kind == "number") or bool(
+                        token and token.kind in ("word", "string")
+                        and "{" in token.value
+                        and next_word in ("winner", "winners")
+                    )
+                    if is_count:
+                        winners = game_value("winner count")
                         cursor.accept("winner", "winners")
                     else:
                         keyword = cursor.text("the entry keyword")
                 elif cursor.accept("winners"):
-                    winners = max(1, int(cursor.number("winner count")))
+                    winners = game_value("winner count")
                 else:
                     raise DslError("unexpected_text",
                                    f"Unexpected '{cursor.peek().value}' here.")
@@ -1732,6 +1776,13 @@ def compile_dsl(bot: "InteractiveBot", source: str) -> CompiledProgram:
 
 def _rule_name(header: str, number: int) -> str:
     name = re.sub(r"^when\s+", "", header, flags=re.I).strip()
+    # The prefix is applied by the trigger, not written by the user.  Keep
+    # dashboard labels and block previews free of "!" and "{prefix}".
+    name = name.replace("{prefix}", "")
+    name = re.sub(r'(command\s+")!+', r'\1', name, flags=re.I)
+    # Dashboard labels read more naturally without the quote marks around the
+    # command name: "command dance", not 'command "dance"'.
+    name = re.sub(r'command\s+"([^"]*)"', r"command \1", name, flags=re.I)
     if len(name) > 58:
         name = name[:55].rstrip() + "..."
     return name or f"Rule {number}"
@@ -1754,8 +1805,8 @@ every 100 messages
 EXAMPLES = {
     "starter": STARTER_CODE,
     "command": """\
-# !dance command with a cooldown
-when command "!dance" at most once every 10 seconds
+# Dance command with a cooldown
+when command "dance" at most once every 10 seconds
     play media "dance.mp4"
     show alert "Dance time!" for 3 seconds titled "HYPE"
 """,
@@ -1771,20 +1822,20 @@ when message number 1000 only once
     ban sender because "Sent the 1000th message"
 """,
     "giveaway": """\
-# Start a giveaway from chat
-when command "!giveaway" for admins
-    start giveaway for 120 seconds keyword "!join" with 2 winners
-    announce "Giveaway started! Type !join to enter." as green
+# Start a giveaway from chat: giveaway 120 2
+when command "giveaway" for admins
+    start giveaway for {arg1} seconds keyword "join" with {arg2} winners
+    announce "Giveaway started! Type join to enter." as green
 
 # Draw when the admin asks
-when command "!drawwinner" for admins
+when command "drawwinner" for admins
     draw giveaway
 """,
     "poll": """\
 # Quick poll
-when command "!poll" for admins
+when command "poll" for admins
     start poll "What should we play?" with "Minecraft", "Valorant", "Just Chatting" for 90 seconds
-    announce "Vote with !vote <option>" as blue
+    announce "Cast your vote in chat!" as blue
 """,
     "first": """\
 # Greet each viewer once
@@ -1797,7 +1848,7 @@ when randomly 5%
 """,
     "blocks": """\
 # Repeat and if blocks
-when command "!roll" for admins
+when command "roll" for admins
     repeat 3 times:
         show text "Rolling..." for 1 second at center
         wait 1 second
@@ -1808,7 +1859,7 @@ when command "!roll" for admins
 """,
     "http": """\
 # Ask an API and save its answer in a variable
-when command "!fact" for admins
+when command "fact" for admins
     send http get "https://catfact.ninja/fact" saving result in "fact"
     say "Fact: {fact}"
 """,
@@ -1817,7 +1868,7 @@ when command "!fact" for admins
 function welcome with text, who
     reply "{text}, {who}!"
 
-when command "!hello"
+when command "hello"
     call welcome with "Hello", "{name}"
 
 when first message

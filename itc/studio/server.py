@@ -6,12 +6,12 @@ import asyncio
 import json
 import logging
 import mimetypes
-import webbrowser
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from aiohttp import web
 
+from .external import open_url
 from .paths import docs_dir
 from .runtime import StudioRuntime
 
@@ -94,7 +94,7 @@ class StudioServer:
         # plain relative paths (css/app.css, js/app.js, vendor/...).
         app.router.add_get("/{path:.*}", self._ui_file)
 
-        self._runner = web.AppRunner(app, access_log=None)
+        self._runner = web.AppRunner(app, access_log=None, shutdown_timeout=1.0)
         await self._runner.setup()
         try:
             self._site = web.TCPSite(self._runner, host, port)
@@ -427,17 +427,18 @@ class StudioServer:
             self.runtime.open_media_dir()
             return web.json_response({"ok": True})
         if target == "overlay":
-            result = await self.runtime.open_overlay()
+            result = await self.runtime.open_overlay(
+                open_browser=bool(payload.get("open", True))
+            )
             return web.json_response(result,
                                      status=200 if result.get("ok") else 500)
         if target == "docs":
-            url = f"http://{self.host}:{self.port}/docs/"
-            try:
-                webbrowser.open(url)
-            except Exception:
-                log.debug("Could not open the documentation browser",
-                          exc_info=True)
-            return web.json_response({"ok": True, "url": url})
+            origin = str(request.url.origin())
+            url = f"{origin}/docs/"
+            opened = open_url(url)
+            return web.json_response({"ok": opened, "url": url,
+                                      "error": "" if opened
+                                      else "Could not open a browser"})
         return web.json_response({"ok": False, "error": "unknown target"}, status=400)
 
     async def _quit(self, request: web.Request) -> web.Response:
@@ -473,6 +474,8 @@ class StudioServer:
                 except asyncio.TimeoutError:
                     await response.write(b": keepalive\n\n")
                     continue
+                if message.get("type") == "bye":
+                    break
                 await _sse_write(response, message)
         except (asyncio.CancelledError, ConnectionResetError, BrokenPipeError):
             pass

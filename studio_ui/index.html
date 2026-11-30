@@ -485,11 +485,11 @@
                 <div class="sim-options" id="sim-options">
                   <label class="field">
                     <span data-i18n="dash.simMessages">Simulated messages</span>
-                    <input type="number" id="sim-count" min="1" max="100000" step="100" value="1000">
+                    <input type="number" id="sim-count" min="1" max="100000" step="50" value="250">
                   </label>
                   <label class="field">
                     <span data-i18n="dash.simDelay">Delay per message (s)</span>
-                    <input type="number" id="sim-delay" min="0" max="5" step="0.01" value="0.03">
+                    <input type="number" id="sim-delay" min="0.01" max="5" step="0.01" value="0.08">
                   </label>
                 </div>
                 <div class="button-row">
@@ -524,7 +524,7 @@
                   </div>
                   <label class="field">
                     <span data-i18n="dash.testMessage">Message</span>
-                    <input type="text" id="test-text" placeholder="!buy 3 hats" spellcheck="false">
+                    <input type="text" id="test-text" placeholder="buy 3 hats" spellcheck="false">
                   </label>
                   <button class="btn" id="btn-send-test" type="button">
                     <svg><use href="#i-send"></use></svg><span data-i18n="dash.sendTest">Send test message</span>
@@ -797,7 +797,7 @@
     <form class="agent-form" id="ai-agent-form">
       <textarea id="ai-agent-input" rows="3" maxlength="1200"
                 data-i18n-placeholder="agent.placeholder"
-                placeholder="When someone types !hug, reply with a friendly message and show it on the overlay"></textarea>
+                placeholder="When someone types hug, reply with a friendly message and show it on the overlay"></textarea>
       <div class="agent-actions">
         <span class="agent-hint" data-i18n="agent.hint">Ctrl+Enter</span>
         <button class="btn btn-primary btn-sm" id="ai-agent-send" type="submit">

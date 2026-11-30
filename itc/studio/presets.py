@@ -86,11 +86,11 @@ when every message
         set dict "budget" key "{user}" to 100
 
 # Anyone can check the remaining budget.
-when command "!budget"
+when command "budget"
     reply "{name}, you have {dict.budget.{user}} words left."
 
 # Moderators can hand everyone a fresh budget.
-when command "!resetbudget" for admins
+when command "resetbudget" for admins
     clear dict "budget"
     announce "Word budgets reset for everyone." as green
 """
@@ -143,11 +143,11 @@ LOYALTY_CODE = """\
 when every message once per user every 60 seconds
     change dict "points" key "{user}" by 1
 
-when command "!points"
+when command "points"
     reply "{name}, you have {dict.points.{user}} points."
 
 # Spend 10 points and get a shout-out.
-when command "!spend"
+when command "spend"
     if dict "points" key "{user}" is at least 10:
         change dict "points" key "{user}" by -10
         announce "{name} spent 10 points!" as purple
@@ -307,21 +307,21 @@ SPAM_WORKSPACE = _workspace(
 
 COMMAND_CODE = """\
 # A sound-and-alert command with a global cooldown.
-when command "!dance" at most once every 10 seconds
+when command "dance" at most once every 10 seconds
     play media "dance.mp4"
     show alert "Dance time!" for 3 seconds titled "HYPE"
 
-when command "!lurk"
+when command "lurk"
     reply "{name} is now lurking. Take care!"
 
 # Switch the OBS scene (admins only).
-when command "!scene" for admins
+when command "scene" for admins
     switch scene "Starting Soon"
 """
 
 COMMAND_WORKSPACE = _workspace(
     _rule(
-        "cp-rule-dance", "!dance",
+        "cp-rule-dance", "dance",
         _b("cond_cooldown", "cp-cooldown",
            {"SECONDS": "10", "PER_USER": "FALSE"},
            {"INNER": _command("cp-cmd-dance", "dance")}),
@@ -333,14 +333,14 @@ COMMAND_WORKSPACE = _workspace(
         y=48,
     ),
     _rule(
-        "cp-rule-lurk", "!lurk",
+        "cp-rule-lurk", "lurk",
         _command("cp-cmd-lurk", "lurk"),
         _b("act_reply", "cp-lurk-reply",
            {"TEXT": "{name} is now lurking. Take care!"}),
         y=360,
     ),
     _rule(
-        "cp-rule-scene", "!scene",
+        "cp-rule-scene", "scene",
         _command("cp-cmd-scene", "scene", "admin"),
         _b("act_obs_scene", "cp-scene", {"SCENE": "Starting Soon"}),
         y=520,
@@ -354,15 +354,15 @@ COMMAND_WORKSPACE = _workspace(
 
 GAME_CODE = """\
 # Start a giveaway and draw it later (admins only).
-when command "!giveaway" for admins
-    start giveaway for 120 seconds keyword "!join" with 2 winners
-    announce "Giveaway started! Type !join to enter." as green
+when command "giveaway" for admins
+    start giveaway for 120 seconds keyword "join" with 2 winners
+    announce "Giveaway started! Type join to enter." as green
 
-when command "!drawwinner" for admins
+when command "drawwinner" for admins
     draw giveaway
 
 # Quick three-option poll.
-when command "!poll" for admins
+when command "poll" for admins
     start poll "What should we play next?" with "Minecraft", "Valorant", "Just Chatting" for 90 seconds
     announce "Vote now in chat!" as blue
 """
@@ -372,9 +372,9 @@ GAME_WORKSPACE = _workspace(
         "gm-rule-giveaway", "Start giveaway",
         _command("gm-cmd-giveaway", "giveaway", "admin"),
         _b("act_raffle_start", "gm-raffle",
-           {"DURATION": "120", "KEYWORD": "!join", "WINNERS": "2"}),
+           {"DURATION": "120", "KEYWORD": "join", "WINNERS": "2"}),
         _b("act_announce", "gm-announce",
-           {"TEXT": "Giveaway started! Type !join to enter.",
+           {"TEXT": "Giveaway started! Type join to enter.",
             "COLOR": "green"}),
         y=48,
     ),
@@ -487,8 +487,8 @@ PRESETS: list[dict[str, Any]] = [
         "id": "loyalty_points",
         "name": {"en": "Loyalty points", "tr": "Sadakat puanı"},
         "description": {
-            "en": "One point per viewer per minute plus !points and !spend.",
-            "tr": "Her izleyiciye dakikada bir puan; ayrıca !points ve !spend.",
+            "en": "One point per viewer per minute plus points and spend.",
+            "tr": "Her izleyiciye dakikada bir puan; ayrıca points ve spend.",
         },
         "source": LOYALTY_CODE,
         "workspace": LOYALTY_WORKSPACE,
@@ -528,8 +528,8 @@ PRESETS: list[dict[str, Any]] = [
         "id": "command_pack",
         "name": {"en": "Command pack", "tr": "Komut paketi"},
         "description": {
-            "en": "!dance with a cooldown, !lurk and an admin !scene command.",
-            "tr": "Bekleme süreli !dance, !lurk ve yöneticiye özel !scene.",
+            "en": "Dance with a cooldown, lurk and an admin scene command.",
+            "tr": "Bekleme süreli dance, lurk ve yöneticiye özel scene.",
         },
         "source": COMMAND_CODE,
         "workspace": COMMAND_WORKSPACE,

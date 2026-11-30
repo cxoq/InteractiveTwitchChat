@@ -40,7 +40,7 @@ CHATTER = [
     "imagine", "5Head",
 ]
 
-KEYWORDS = ["!dance", "hype", "!dance", "wow"]
+KEYWORDS = ["dance", "hype", "dance", "wow"]
 
 
 class ChatSimulator:

@@ -1,320 +1,179 @@
 # InteractiveTwitchChat
 
-Make Twitch chat drive your stream — **without writing code**.
+**Let Twitch chat run your stream.** InteractiveTwitchChat watches your chat in
+real time and runs the rules you build in its local Studio — no programming
+required. Connect blocks (or write a few English-like lines), press **Save**,
+and go live.
 
-InteractiveTwitchChat watches your Twitch chat in real time and runs the rules
-you build in the bundled **Studio**: snap blocks together (or write a few lines
-of the built-in *Simple language*), press **Save**, and go live. The 1000th
-message bans its author, `!dance` plays a video in OBS, chat spam triggers an
-alert, viewers enter giveaways and polls — all from a clean local window.
+- Play a video when chat types `dance`
+- Ban the author of the 1000th message
+- Run giveaways and polls without leaving chat
+- Show alerts, images and media in OBS or a browser overlay
+- Test everything with simulated chat before connecting Twitch
 
-There is no setup file to hand-edit and no Python to learn. Pick a block, pick
-what happens, and turn the bot on.
-
-**New here?** Open the built-in guide (Studio → **Guide**, or
-`http://127.0.0.1:8766/docs/` while the Studio is open). It is a local,
-bilingual site with search — no internet needed, no Notepad.
+Everything runs on your machine. No account, cloud service or telemetry.
 
 ---
 
-## Two ways to build, one engine
+## Quick start
 
-The Studio gives you the same rule engine in two shapes. Switch at any time;
-both live in the same project.
+### Windows (ready-to-run)
 
-### 1. Blocks (default)
+1. Download or build `InteractiveTwitchChat\` (the whole folder).
+2. Run `InteractiveTwitchChat.exe`.
+3. Open **Settings**, enter your channel and bot token, then **Save**.
+4. Open **Dashboard**, press **Test** to try simulated chat, then **Start**.
 
-Drag blocks on the **Editor** page, Scratch-style:
+Ship the whole folder, not a lone `.exe`. The folder build needs no temporary
+unpacking and starts faster on locked-down machines.
 
-```text
-when chat message is "!dance"
-do    play media "dance.mp4"
+### From source
 
-when message count is 1000
-do    show alert "{name} sent message #1000" titled "BAN HAMMER"
-do    ban the author
+```bash
+git clone https://github.com/cxoq/InteractiveTwitchChat.git InteractiveTwitchChat
+cd InteractiveTwitchChat
 
-when chat says "hype" (once every 10 seconds)
-do    show text "HYPE {name}" for 2 seconds
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+python studio.py            # native window (browser fallback)
+python studio.py --browser  # open in your default browser
 ```
 
-*(Illustration only — in the Studio these are blocks you drag, not typed lines.)*
+Python 3.10+ is required. OBS Studio 28+ is optional.
 
-Every trigger, action, moderation call, OBS action, overlay effect, giveaway
-and poll is a block, grouped into categories: **Rules**, **Conditions**,
-**Chat**, **Moderation**, **Overlay**, **OBS**, **Games and polls**,
-**Variables**, **Control** and **Advanced**. The **Help** page lists every
-block with a search box.
+---
 
-### 2. Simple language (optional)
+## The Studio
 
-If blocks feel slow, the **Code** page offers the *Simple language*: an
-English-like, indentation-based syntax designed to be learned in about half an
-hour by someone who knows English and nothing about programming.
+The Studio is a local control panel with two interchangeable editors that share
+one project:
+
+**Editor (blocks)** — drag Scratch-style blocks for triggers, actions,
+moderation, overlay effects, OBS scenes, media, games and variables.
+
+**Code (Simple language)** — a short, indentation-based language for the same
+rules. Command names are written **without** the chat prefix; the prefix from
+Settings is added automatically.
 
 ```text
-when message is "!dance"
+when command "dance"
     play media "dance.mp4"
+    show alert "Dance time!" for 3 seconds titled "HYPE"
 
-when message count is 1000
-    show alert "{name} sent message #1000" titled "BAN HAMMER"
-    ban the author
-
-when message says "hype" at most once every 10 seconds
-    show text "HYPE {name}" for 2 seconds
+when command "giveaway" for admins
+    start giveaway for {arg1} seconds keyword "join" with {arg2} winners
+    announce "Giveaway started! Type join to enter." as green
 ```
 
-The Code page highlights the line with any mistake, lists problems in a panel,
-and compiles to exactly the same rules as the blocks — the two editors are
-interchangeable. Read the 30-minute walkthrough in the guide under
-**Simple language**.
+The admin runs `giveaway 120 2` in chat: 120 seconds, two winners. Without
+arguments the giveaway falls back to 120 seconds and one winner. Every example
+in the Studio uses chat arguments where it makes sense, so one rule can be
+reused instead of hard-coding values.
+
+Switching editors is safe: the active program is kept, and an old block copy
+can never silently replace your code.
 
 ---
 
 ## Features
 
-| | |
+| Area | What you get |
 |---|---|
-| **No-code Studio** | Local desktop app with a block editor, a simple-language editor, a dashboard, live logs and settings. English + Turkish, dark + light theme. |
-| **Rules engine** | Composable triggers (`keyword`, `every nth`, `random`, `burst`, `cooldown`, regex, user filters, AND/OR/NOT) wired to actions. |
-| **Moderation** | Ban, timeout, unban, delete messages, announcements and shoutouts through the Twitch Helix API. |
-| **OBS control** | Switch scenes, show/hide sources, update text, play videos through a media source (auto-created). |
-| **Browser overlay** | Transparent OBS browser source for videos, images, alerts and sound — works with or without OBS. |
-| **Media queue** | FIFO queue for clips; plays in OBS when connected, falls back to the overlay. |
-| **Chat games** | Raffles (`!join`, winners shown on stream) and polls (`!vote`). |
-| **TTS** | Speaks chat with the OS voice — no extra installs. |
-| **Commands** | Built-in admin/user commands, plus your own from the commands page. |
-| **Simulation** | Fake chat mode with dry-run moderation, for testing without credentials. |
-| **Config** | One commented `config.yaml`, secrets via `.env`, `${VAR}` expansion. |
+| **Rules** | Keyword, regex, nth message, random, burst, cooldown and user/role conditions with AND/OR/NOT |
+| **Moderation** | Ban, timeout, unban, delete messages, announcements and shoutouts through Twitch Helix |
+| **OBS** | Switch scenes, show/hide sources, update text, play media through a managed media source |
+| **Overlay** | Transparent browser source for alerts, text, images, video and sound; works with or without OBS |
+| **Media** | FIFO clip queue; plays in OBS when available, otherwise on the overlay |
+| **Games** | Keyword giveaways with a live timer and polls with numeric or named votes |
+| **TTS** | Speaks chat with the operating system voice |
+| **Simulation** | Fake chat, dry-run moderation, instant start/stop — no credentials needed |
+| **Interface** | English and Turkish, dark and light themes, live logs, searchable help and offline guide |
 
 ---
 
-## Running the Studio
+## Configuration and data
 
-### Windows build
-
-Download or build the folder, then run:
+The Studio writes everything to one app-data folder
+(`%APPDATA%\InteractiveTwitchChat\` on Windows):
 
 ```text
-InteractiveTwitchChat\InteractiveTwitchChat.exe
+config.yaml   Twitch, OBS and overlay settings (private)
+program.json  your blocks and the active editor mode
+code.itc      your Simple-language program
+ui.json       language, theme and window state
+media\        videos, images and sounds
+logs\         app logs
 ```
 
-Ship the **whole folder** (or the zip), not only the `.exe`. The build is a
-folder on purpose — a single-file build unpacks itself to a temp directory on
-every launch, which fails on locked-down machines with "cannot create temp
-files". The folder build starts directly and needs no temp space.
+Use `--data-dir PATH` (or `ITC_DATA_DIR=...`) to store it elsewhere.
 
-The app opens in a native window. If the native window cannot start (missing
-WebView2, restricted profile), it falls back to a Chromeless Edge/Chrome
-window, and finally to your normal browser.
-
-### From source
-
-Requirements: **Python 3.10+**, optionally **OBS Studio 28+**.
-
-```bash
-git clone <your-fork-url> InteractiveTwitchChat
-cd InteractiveTwitchChat
-
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# macOS / Linux:
-source .venv/bin/activate
-
-pip install -r requirements.txt
-python studio.py            # native window (falls back to the browser)
-python studio.py --browser  # open in the browser instead
-```
-
-The Studio stores your project, config, media and logs in one app-data folder:
-
-```text
-%APPDATA%\InteractiveTwitchChat\
-├── config.yaml     # Twitch + OBS settings (secrets — never commit)
-├── program.json    # your blocks, and which mode you last used
-├── code.itc        # your Simple-language program
-├── ui.json         # language / theme / window state
-├── media\          # your videos, images and sounds
-└── logs\
-```
-
-Use `--data-dir PATH` (or `ITC_DATA_DIR=...`) to keep it somewhere else, e.g.
-on a USB stick. The CLI (`run.py`) reads the same config.
+For OBS, add a **Browser Source** pointing at the overlay URL shown in the
+Studio (default `http://127.0.0.1:8765`). The overlay also opens in a normal
+browser for testing.
 
 ---
 
-## First run
+## Built-in chat commands
 
-1. **Start the Studio** and open **Settings**.
-2. Fill in your channel, bot account and the `oauth:` token (and the
-   client ID/secret if you want bans and announcements). Paste into the fields;
-   they are written to the local `config.yaml` only.
-3. If you use OBS, enable **Tools → WebSocket Server Settings** and match the
-   port/password on the Settings page.
-4. Add the overlay to OBS as a **Browser Source** pointing at
-   `http://127.0.0.1:8765` (the page shows the exact URL). It works with or
-   without OBS — the overlay can also be opened in a plain browser.
-5. Open **Dashboard**, press **Test** with fake chat to check your rules, then
-   **Start**.
-
-Everything in the guide's *Setup* chapter is the same information, with
-screenshots-in-words and troubleshooting.
-
----
-
-## Built-in commands
-
-The prefix is `!` (configurable). Commands marked **admin** are limited to the
-broadcaster, `commands.admin_users`, and (by default) mods.
+The prefix is `!` by default and can be changed in Settings. Commands marked
+**admin** are limited to the broadcaster, configured admin users and mods.
 
 | Command | Who | What |
 |---|---|---|
-| `!commands`, `!help` | all | List commands |
-| `!ping` | all | Liveness check |
-| `!count` | all | Messages seen / uptime |
-| `!vote <option>` | all | Vote in the active poll |
-| `!status` | admin | Chat/OBS/overlay status |
-| `!raffle [secs] [keyword] [winners]` | admin | Start a raffle |
-| `!draw`, `!cancelraffle` | admin | Draw/cancel raffle |
-| `!poll [secs] question \| a \| b` | admin | Start a poll |
-| `!endpoll` | admin | End poll and show results |
-| `!play <file/url>` | admin | Queue media |
-| `!image <file/url> [secs]` | admin | Image on overlay |
-| `!text <msg>`, `!alert <msg>` | admin | Overlay text / alert |
-| `!tts <msg>` | admin | Speak aloud |
-| `!clear`, `!stopmedia` | admin | Clear overlay / stop media |
-| `!scene <name>`, `!source <name> <on\|off>` | admin | OBS control |
-| `!ban`, `!timeout`, `!unban` | admin | Moderation |
-| `!announce <msg>`, `!so <user>` | admin | Announcement / shoutout |
-| `!rules`, `!enable`, `!disable` | admin | Inspect/toggle rules |
-| `!say <msg>`, `!reload`, `!overlay` | admin | Misc |
+| `commands`, `help` | all | List commands |
+| `ping`, `count` | all | Liveness / message and uptime stats |
+| `vote <option>` | all | Vote in the active poll |
+| `status` | admin | Chat, OBS and overlay status |
+| `raffle [secs] [keyword] [winners]` | admin | Start a giveaway |
+| `draw`, `cancelraffle` | admin | Draw or cancel a giveaway |
+| `poll [secs] question \| a \| b` | admin | Start a poll |
+| `endpoll` | admin | Finish the poll and show results |
+| `play`, `image`, `text`, `alert`, `tts` | admin | Media, overlay and speech |
+| `scene`, `source` | admin | OBS control |
+| `ban`, `timeout`, `unban` | admin | Moderation |
+| `announce`, `so` | admin | Announcement / shoutout |
+| `rules`, `enable`, `disable` | admin | Inspect or toggle rules |
+| `say`, `reload`, `overlay` | admin | Misc |
 
 ---
 
-## Building the Windows executable
+## Build and test
 
 ```bat
 build_exe.bat
-:: -> dist\InteractiveTwitchChat\InteractiveTwitchChat.exe
-:: -> dist\InteractiveTwitchChat.zip
+:: dist\InteractiveTwitchChat\InteractiveTwitchChat.exe
+:: dist\InteractiveTwitchChat.zip
 ```
-
-The script creates the virtual environment, installs dependencies plus
-PyInstaller/pywebview, and produces a **folder** build (fast, no temp
-extraction) and a zip of it. Ship the folder or the zip.
-
----
-
-## Advanced: the Python API (optional)
-
-You never need this to use the app. The same engine is importable if you want
-to script something by hand or extend it. `rules.py` is loaded at startup:
-
-```python
-from itc.actions import ban_author, play_media, show_alert, show_text
-from itc.triggers import BurstTrigger, CooldownTrigger, KeywordTrigger
-
-
-def setup(bot):
-    bot.rules.nth(1000, ban_author(reason="The 1000th message"))
-    bot.rules.keyword("!dance", play_media("dance.mp4"))
-    bot.rules.add(
-        CooldownTrigger(KeywordTrigger("hype", whole_word=True), seconds=10),
-        show_text("HYPE {name}", duration=2),
-    )
-```
-
-The core library (`itc/`) is unchanged and documented in
-[`DOCUMENTATION.md`](DOCUMENTATION.md). The Studio compiles its blocks and
-Simple-language code into the very same `Rule` objects through
-`itc/studio/compiler.py` and `itc/studio/dsl.py`.
-
----
-
-## Project layout
-
-```text
-InteractiveTwitchChat/
-├── studio.py               # Studio desktop entry point
-├── run.py                  # CLI: python run.py --simulate
-├── rules.py                # optional Python rules (advanced)
-├── config.example.yaml     # template (Studio writes config.yaml to app data)
-├── .env.example            # template for secrets
-├── itc/                    # the library and Studio backend
-│   ├── bot.py              # wires everything together
-│   ├── triggers.py         # "when" building blocks
-│   ├── actions.py          # "then" building blocks
-│   ├── rules.py            # trigger + action = rule
-│   ├── chat.py             # Twitch IRC over WebSocket
-│   ├── twitch_api.py       # Helix moderation API
-│   ├── obs.py              # OBS WebSocket v5
-│   ├── overlay.py          # local HTTP + SSE server
-│   ├── media.py            # media queue
-│   ├── games.py            # raffle + poll
-│   ├── commands.py         # command registry + built-ins
-│   ├── tts.py              # OS text-to-speech
-│   ├── simulate.py         # fake chat
-│   └── studio/             # Studio backend (server, compiler, DSL, runtime)
-├── studio_ui/              # Studio front end (HTML/CSS/JS + Blockly)
-├── docs/                   # offline bilingual guide (served at /docs/)
-├── overlay_assets/         # index.html + overlay assets
-├── media/                  # sample media / README
-├── examples/               # drop-in Python rules files
-├── tests/                  # unittest suite
-├── assets/                 # app icon (.ico + .png)
-├── tools/make_icon.py      # regenerates assets/icon.ico + .png
-├── InteractiveTwitchChat.spec
-├── build_exe.bat           # one-command Windows build
-└── DOCUMENTATION.md        # full reference (technical)
-```
-
----
-
-## Development
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The core (triggers, rules, IRC parsing, raffles, polls, the block compiler and
-the Simple language) has no network dependencies, so the tests run before you
-configure Twitch or OBS. CI runs the same command on Python 3.10–3.12 (see
-`.github/workflows/tests.yml`).
+The test suite runs without Twitch or OBS credentials.
 
 ---
 
-## Troubleshooting
+## Safety
 
-| Problem | Fix |
-|---|---|
-| The `.exe` closes instantly / "cannot create temp files" | Use the folder build from `dist\InteractiveTwitchChat\` (keep the whole folder), not a lone copied `.exe`. Older onefile builds hit this on locked-down Windows. |
-| The window does not appear | Let it fall back to the browser, or run `python studio.py --browser`. The console prints the URL. |
-| `Configuration error: ...` | Run `python run.py --validate`. Values must not still say `your_channel`. |
-| Chat connects but the bot never talks | Check the token belongs to `bot_username` and has `chat:edit`; the bot must be a mod in the channel. |
-| Bans don't happen | Moderation needs `client_id` + `client_secret` and the moderation scopes. Set `dry_run: true` only for testing. |
-| Overlay is blank | Open `http://127.0.0.1:8765/health`; look for "Overlay connected" in **Logs**. In OBS, set width/height to your canvas. |
-| OBS actions do nothing | Enable WebSocket server in OBS, match host/port/password, and make sure `obs.enabled` is true. |
-| Media doesn't play in OBS | Add a media source or let `auto_create_sources: true` create it; set the media source name in config. |
-| Port already in use | Change `overlay.port` in `config.yaml`, or reset the Studio port with `--port`. |
-| A rule does nothing | The **Issues** panel (blocks) or the problems list (Code) names the exact block/line and the reason. |
-
-Set `logging.level: "DEBUG"` in `config.yaml` (or `--log-level DEBUG`) for
-verbose output; **Logs** in the Studio streams it live.
-
----
-
-## Notes on safety
-
-- `config.yaml` and `.env` hold secrets and are git-ignored. Never commit them.
+- `config.yaml` and `.env` contain secrets and are git-ignored. Never commit them.
 - The overlay binds to `127.0.0.1` by default. If you expose it, set
-  `overlay.token` and use a tunnel/reverse proxy.
-- Use `dry_run: true` (or `--simulate`) to test moderation without affecting
-  real viewers. Simulation forces dry-run automatically.
+  `overlay.token` and use a tunnel or reverse proxy.
+- Use `dry_run: true` or **Simulate** to test moderation without affecting real
+  viewers.
 - The bot acts with the permissions of the account whose token you provide.
-  Give it only the scopes you need.
+  Grant only the scopes you need.
 
 ---
+
+## Languages
+
+**Turkish Support** is built in: the Studio interface and the offline guide are
+available in English and Turkish. Switch language from the top bar or Settings.
 
 ## License
 

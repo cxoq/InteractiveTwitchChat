@@ -48,6 +48,30 @@ class ChatMessage:
         return self.content
 
     @property
+    def bits(self) -> int:
+        """Bits attached to the message (IRC ``bits`` tag or EventSub cheer)."""
+        for key in ("bits", "cheer_bits"):
+            raw = self.tags.get(key) if self.tags else None
+            if raw:
+                try:
+                    return int(float(str(raw)))
+                except (TypeError, ValueError):
+                    pass
+        if self.source == "twitch" and self.event_name in ("cheer", "channel_cheer"):
+            try:
+                return int(float(self.event_value))
+            except (TypeError, ValueError):
+                pass
+            for key in ("bits", "cheer_bits", "bits_used"):
+                raw = (self.event_data or {}).get(key)
+                if raw:
+                    try:
+                        return int(float(raw))
+                    except (TypeError, ValueError):
+                        pass
+        return 0
+
+    @property
     def user(self) -> str:
         """The login name (lowercase, no @)."""
         return self.user_login

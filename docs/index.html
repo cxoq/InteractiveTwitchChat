@@ -192,6 +192,10 @@
           <span class="en">Install the OBS WebSocket plugin (OBS 28 and newer include it). In OBS open <em>Tools → WebSocket Server Settings</em>, enable the server and note the host (<code>127.0.0.1</code>), port (usually <code>4455</code>) and password. Enter the same values in Settings and press <strong>Test OBS connection</strong> on the Dashboard — the answer shows the active scene when the login works. Rules that switch scenes or change text sources will then work.</span>
           <span class="tr">OBS WebSocket eklentisini kurun (OBS 28 ve sonrasında hazır gelir). OBS'te <em>Araçlar → WebSocket Sunucu Ayarları</em> bölümünü açın, sunucuyu etkinleştirin; adresi (<code>127.0.0.1</code>), portu (genelde <code>4455</code>) ve şifreyi not edin. Aynı değerleri Ayarlar'a girin ve Panel'de <strong>OBS bağlantısını test et</strong> düğmesine basın — giriş çalışıyorsa yanıt etkin sahneyi gösterir. Sahne değiştiren veya metin kaynağı güncelleyen kurallar bundan sonra çalışır.</span>
         </p>
+        <p>
+          <span class="en">Several text sources can be controlled independently, which is handy for an event ticker: <code>set text "{args}" on source "TopText"</code> for an admin command, and a bits rule such as <code>when someone cheers at least 100 bits</code> that writes <code>set text "{name} sent {bits} bits: {content}" on source "BitAlert"</code>. If the saved host or password is stale, the connection test reuses the WebSocket settings OBS stores on this PC and updates the Studio settings for you.</span>
+          <span class="tr">Birden çok metin kaynağı bağımsız yönetilebilir; bir etkinlik şeridi için idealdir: yönetici komutuyla <code>set text "{args}" on source "TopText"</code> yazın; <code>when someone cheers at least 100 bits</code> koşulunda da <code>set text "{name} sent {bits} bits: {content}" on source "BitAlert"</code>. Kayıtlı adres veya şifre eskiyse bağlantı testi, OBS'nin bu bilgisayarda sakladığı WebSocket ayarlarını kullanır ve Studio ayarlarını sizin için günceller.</span>
+        </p>
         <div class="callout warn">
           <p><strong><span class="en">OBS stays offline until the test passes</span><span class="tr">Test geçene kadar OBS çevrimdışı görünür</span></strong><br>
           <span class="en">Saving OBS settings alone does not connect; the Studio connects when the bot starts or when you run the test. A wrong password or a disabled WebSocket server is the usual reason for an <em>OBS off</em> badge.</span>
@@ -260,7 +264,7 @@
             <tr><td><span class="en">rule</span><span class="tr">kural</span></td><td><span class="en">One rule: a condition and its actions.</span><span class="tr">Tek kural: bir koşul ve eylemleri.</span></td></tr>
             <tr><td><span class="en">every message</span><span class="tr">her mesajda</span></td><td><span class="en">Always true. Use rarely, or with a cooldown.</span><span class="tr">Her zaman doğru. Nadiren veya bekleme süresiyle kullanın.</span></td></tr>
             <tr><td><span class="en">message contains / starts / ends / is word</span><span class="tr">mesaj içeriyor / başlıyor / bitiyor / tam kelime</span></td><td><span class="en">Match text, with optional case sensitivity and regular expressions.</span><span class="tr">Metni eşleştirin; isteğe bağlı büyük/küçük harf duyarlılığı ve düzenli ifade desteğiyle.</span></td></tr>
-            <tr><td><span class="en">command</span><span class="tr">komut</span></td><td><span class="en">React to <code>!command</code> from everyone, moderators or admins.</span><span class="tr">Herkesten, moderatörlerden veya yöneticilerden gelen <code>!komut</code>a tepki verin.</span></td></tr>
+            <tr><td><span class="en">command</span><span class="tr">komut</span></td><td><span class="en">React to <code>command</code> from everyone, moderators or admins.</span><span class="tr">Herkesten, moderatörlerden veya yöneticilerden gelen <code>komut</code>a tepki verin.</span></td></tr>
             <tr><td><span class="en">sender is a …</span><span class="tr">gönderen bir …</span></td><td><span class="en">Broadcaster, moderator, VIP, subscriber or regular viewer.</span><span class="tr">Yayıncı, moderatör, VIP, abone veya normal izleyici.</span></td></tr>
             <tr><td><span class="en">message from</span><span class="tr">… kullanıcısından mesaj</span></td><td><span class="en">Only these user names.</span><span class="tr">Yalnızca bu kullanıcı adları.</span></td></tr>
             <tr><td><span class="en">message number / every N messages</span><span class="tr">mesaj numarası / her N mesajda</span></td><td><span class="en">Milestones and periodic events.</span><span class="tr">Kilometre taşları ve periyodik olaylar.</span></td></tr>
@@ -274,6 +278,10 @@
             <tr><td><span class="en">message is unique / emoji count / message feels</span><span class="tr">mesaj benzersizse / emoji sayısı / mesaj … hissettiriyor</span></td><td><span class="en">First-time text, emoji voting and a small offline sentiment word list.</span><span class="tr">İlk kez yazılan metin, emoji oylaması ve çevrimdışı küçük bir duygu kelime listesi.</span></td></tr>
           </tbody>
         </table>
+        <p class="note">
+          <span class="en">Command names are written without the prefix. A rule with <code>command "dance"</code> listens for dance typed with whatever prefix you set in Settings (by default <code>!</code>). Change the prefix once in Settings; no rule or example needs editing.</span>
+          <span class="tr">Komut adları önek olmadan yazılır. <code>command "dance"</code> kuralı, Ayarlar'da belirlediğiniz önekle (varsayılan <code>!</code>) yazılan dance komutunu dinler. Öneği bir kez Ayarlar'dan değiştirin; hiçbir kural veya örnek düzenlenmesi gerekmez.</span>
+        </p>
 
         <h3><span class="en">Chat and moderation</span><span class="tr">Sohbet ve moderasyon</span></h3>
         <table>
@@ -335,8 +343,8 @@
         <table>
           <thead><tr><th><span class="en">Header</span><span class="tr">Başlık</span></th><th><span class="en">Meaning</span><span class="tr">Anlamı</span></th></tr></thead>
           <tbody>
-            <tr><td><code>when command "!dance"</code></td><td><span class="en">Someone typed the command.</span><span class="tr">Birisi komutu yazdı.</span></td></tr>
-            <tr><td><code>when command "!giveaway" for admins</code></td><td><span class="en">Only you, the broadcaster or listed admins.</span><span class="tr">Yalnızca siz, yayıncı veya tanımlı yöneticiler.</span></td></tr>
+            <tr><td><code>when command "dance"</code></td><td><span class="en">Someone typed the command.</span><span class="tr">Birisi komutu yazdı.</span></td></tr>
+            <tr><td><code>when command "giveaway" for admins</code></td><td><span class="en">Only you, the broadcaster or listed admins.</span><span class="tr">Yalnızca siz, yayıncı veya tanımlı yöneticiler.</span></td></tr>
             <tr><td><code>every 100 messages</code></td><td><span class="en">On every 100th chat message.</span><span class="tr">Her 100. sohbet mesajında.</span></td></tr>
             <tr><td><code>when message number 1000</code></td><td><span class="en">Once, when the counter reaches 1000.</span><span class="tr">Sayaç 1000'e ulaştığında bir kez.</span></td></tr>
             <tr><td><code>when randomly 25%</code></td><td><span class="en">About one message in four.</span><span class="tr">Yaklaşık dört mesajdan biri.</span></td></tr>
@@ -347,7 +355,7 @@
 
         <h3><span class="en">3. Add a cooldown or “once”</span><span class="tr">3. Bekleme süresi veya “bir kez” ekleyin</span></h3>
         <p><span class="en">Append a modifier to the end of the header:</span><span class="tr">Başlığın sonuna bir değiştirici ekleyin:</span></p>
-        <pre><code>when command "!dance" at most once every 10 seconds
+        <pre><code>when command "dance" at most once every 10 seconds
 when message contains "hype" once per user every 30 seconds
 when message number 1000 only once</code></pre>
         <table>
@@ -402,7 +410,7 @@ every 100 messages
             <tr><td><code>message starts with "!"</code> / <code>message ends with "?"</code></td><td><span class="en">the message begins or ends that way</span><span class="tr">mesaj öyle başlıyor veya bitiyor</span></td></tr>
             <tr><td><code>message is the word "hi"</code></td><td><span class="en">the whole message is exactly that word</span><span class="tr">mesajın tamamı yalnızca o kelime</span></td></tr>
             <tr><td><code>message matches "^\d+$"</code></td><td><span class="en">a regular expression matches</span><span class="tr">bir düzenli ifade eşleşiyor</span></td></tr>
-            <tr><td><code>command "!dance"</code></td><td><span class="en">the command is typed (add <code>for admins</code> to restrict it)</span><span class="tr">komut yazıldı (kısıtlamak için <code>for admins</code> ekleyin)</span></td></tr>
+            <tr><td><code>command "dance"</code></td><td><span class="en">the command is typed (add <code>for admins</code> to restrict it)</span><span class="tr">komut yazıldı (kısıtlamak için <code>for admins</code> ekleyin)</span></td></tr>
             <tr><td><code>from a moderator</code></td><td><span class="en">the sender has that role: <code>moderator</code>, <code>subscriber</code>, <code>vip</code>, <code>broadcaster</code>, <code>regular</code></span><span class="tr">gönderen o role sahip: <code>moderator</code>, <code>subscriber</code>, <code>vip</code>, <code>broadcaster</code>, <code>regular</code></span></td></tr>
             <tr><td><code>from user "alice,bob"</code></td><td><span class="en">the sender is one of the listed logins</span><span class="tr">gönderen listelenen girişlerden biri</span></td></tr>
             <tr><td><code>message is longer than 400</code></td><td><span class="en">the message is long (also <code>shorter than</code>, <code>between 10 and 40</code>)</span><span class="tr">mesaj uzun (ayrıca <code>shorter than</code>, <code>between 10 and 40</code>)</span></td></tr>
@@ -433,7 +441,7 @@ every 100 messages
         <pre><code>when message contains "hello" and from a subscriber
     reply "Hi sub!"
 
-when command "!roll" or command "!dice"
+when command "roll" or command "dice"
     say "{name} rolled the dice."
 
 when not from a moderator
@@ -497,11 +505,12 @@ when not from a moderator
         <table>
           <thead><tr><th><span class="en">Action</span><span class="tr">Eylem</span></th><th><span class="en">Notes</span><span class="tr">Notlar</span></th></tr></thead>
           <tbody>
-            <tr><td><code>start giveaway for 60 seconds keyword "!join" with 2 winners</code></td><td><span class="en">Every part is optional except <code>start giveaway</code>.</span><span class="tr"><code>start giveaway</code> dışında her kısım isteğe bağlıdır.</span></td></tr>
+            <tr><td><code>start giveaway for 60 seconds keyword "join" with 2 winners</code></td><td><span class="en">Every part is optional except <code>start giveaway</code>.</span><span class="tr"><code>start giveaway</code> dışında her kısım isteğe bağlıdır.</span></td></tr>
             <tr><td><code>draw giveaway</code> / <code>cancel giveaway</code></td><td><span class="en">Pick a winner or stop the draw.</span><span class="tr">Kazanan seçin veya çekilişi durdurun.</span></td></tr>
             <tr><td><code>start poll "Pick one?" with "A", "B", "C" for 60 seconds</code></td><td><span class="en">At least two options; chat votes with numbers.</span><span class="tr">En az iki seçenek; sohbet sayılarla oy verir.</span></td></tr>
             <tr><td><code>end poll</code></td><td><span class="en">Close the current poll.</span><span class="tr">Mevcut anketi kapatır.</span></td></tr>
             <tr><td><code>set variable "wins" to "0"</code></td><td><span class="en">Store a text or number value.</span><span class="tr">Metin veya sayı değeri saklar.</span></td></tr>
+            <tr><td><code>set variable "roll" to random 1 6</code></td><td><span class="en">Store a random whole number in a range (use <code>random 0 100</code>, or decimals such as <code>random 0.5 2.5</code>). Also available as the <em>random number</em> block.</span><span class="tr">Bir aralıkta rastgele tam sayı saklar (<code>random 0 100</code> veya <code>random 0.5 2.5</code> gibi ondalıklar da olur). <em>Rastgele sayı</em> bloğu olarak da vardır.</span></td></tr>
             <tr><td><code>change variable "wins" to 1</code></td><td><span class="en"><code>add</code>, <code>increase</code>, <code>decrease</code> also work; <code>decrease</code> subtracts.</span><span class="tr"><code>add</code>, <code>increase</code>, <code>decrease</code> de çalışır; <code>decrease</code> çıkarır.</span></td></tr>
             <tr><td><code>wait 2 seconds</code></td><td><span class="en">Pause before the next action.</span><span class="tr">Sonraki eylemden önce bekler.</span></td></tr>
             <tr><td><code>log "Something happened" [as warning]</code></td><td><span class="en">Levels: debug, info, warning, error.</span><span class="tr">Düzeyler: debug, info, warning, error.</span></td></tr>
@@ -522,7 +531,7 @@ when not from a moderator
         </p>
 
         <h3><span class="en">Repeat</span><span class="tr">Tekrar</span></h3>
-        <pre><code>when command "!countdown" for admins
+        <pre><code>when command "countdown" for admins
     repeat 3 times:
         show text "3" for 1 second
         show text "2" for 1 second
@@ -530,7 +539,7 @@ when not from a moderator
     say "Go!"</code></pre>
 
         <h3><span class="en">If / else</span><span class="tr">Eğer / değilse</span></h3>
-        <pre><code>when command "!roll" for admins
+        <pre><code>when command "roll" for admins
     if randomly 50%:
         say "{name} got a lucky roll!"
     else:
@@ -545,7 +554,7 @@ when not from a moderator
           <span class="en"><code>random branch:</code> picks one of several indented <code>NN%:</code> branches. Percentages are relative, not required to add up to 100: 20 and 30 behave exactly like 40% and 60%. Use at least two branches.</span>
           <span class="tr"><code>random branch:</code> girintili <code>NN%:</code> dallarından birini seçer. Yüzdeler birbirine göredir ve toplamın 100 olması gerekmez: 20 ile 30, %40 ve %60 gibi çalışır. En az iki dal kullanın.</span>
         </p>
-        <pre><code>when command "!loot" at most once every 15 seconds
+        <pre><code>when command "loot" at most once every 15 seconds
     random branch:
         70%:
             reply "Common item for {name}."
@@ -562,7 +571,7 @@ when not from a moderator
         <pre><code>function welcome with message, who
     reply "{message}, {who}!"
 
-when command "!hello"
+when command "hello"
     call welcome with "Hello", "{name}"</code></pre>
         <p>
           <span class="en">The Blocks editor offers the same feature: the <strong>function</strong> block holds a name, an optional parameter list and its actions, and a matching <strong>call</strong> block appears in the toolbox for every function you create. The call block always shows the function's name and parameters.</span>
@@ -601,7 +610,7 @@ when message number 1000 only once
     say "We reached 1000 messages. Thank you all!"</code></pre>
 
         <h3><span class="en">Command with cooldown</span><span class="tr">Bekleme süreli komut</span></h3>
-        <pre><code>when command "!dance" at most once every 10 seconds
+        <pre><code>when command "dance" at most once every 10 seconds
     play media "dance.mp4"
     show alert "Dance time!" for 3 seconds titled "Cooldown"</code></pre>
 
@@ -615,23 +624,23 @@ when message is longer than 450
     delete their message</code></pre>
 
         <h3><span class="en">Giveaway and poll</span><span class="tr">Çekiliş ve anket</span></h3>
-        <pre><code>when command "!giveaway" for admins
-    start giveaway for 60 seconds keyword "!join" with 1 winner
-    announce "Type !join to enter!" as green
+        <pre><code>when command "giveaway" for admins
+    start giveaway for {arg1} seconds keyword "join" with {arg2} winners
+    announce "Giveaway started! Type join to enter." as green
 
-when command "!draw" for admins
+when command "draw" for admins
     draw giveaway
 
-when command "!poll" for admins
+when command "poll" for admins
     start poll "What next?" with "Minecraft", "Chatting", "Music" for 120 seconds
     say "Vote with 1, 2 or 3!"</code></pre>
 
         <h3><span class="en">Variables and HTTP</span><span class="tr">Değişkenler ve HTTP</span></h3>
-        <pre><code>when command "!points"
+        <pre><code>when command "points"
     if variable "points" is less than 1:
         set variable "points" to "0"
     say "{name}, you have {points} points."</code></pre>
-        <pre><code>when command "!joke" at most once every 15 seconds
+        <pre><code>when command "joke" at most once every 15 seconds
     send http get "https://official-joke-api.appspot.com/random_joke" saving result in "joke"
     log "Fetched a joke"</code></pre>
         <div class="callout warn">
@@ -684,7 +693,7 @@ when command "!poll" for admins
           <span class="en">A command is delivered to every connected game. The game decides what it means, so you can invent names such as <code>give_diamond</code>, <code>spawn_mob</code> or <code>set_time</code>.</span>
           <span class="tr">Komut, bağlı her oyuna iletilir. Ne anlama geldiğine oyun karar verir; <code>give_diamond</code>, <code>spawn_mob</code> veya <code>set_time</code> gibi adlar uydurabilirsiniz.</span>
         </p>
-        <pre><code>when command "!diamond"
+        <pre><code>when command "diamond"
     send game "give_diamond" with "{\"player\": \"{user}\", \"amount\": 1}"
     reply "A diamond is on its way, {name}!"</code></pre>
         <p>
@@ -701,7 +710,7 @@ when command "!poll" for admins
     send game "set_time" with "time=night"
     reply "{name} turned the lights off!"
 
-when command "!rain" for admins
+when command "rain" for admins
     send game "weather" with "{\"type\": \"rain\", \"seconds\": 60}"
     show text "Rain for one minute" for 3 seconds at top</code></pre>
         <div class="callout">
@@ -760,6 +769,7 @@ when ai judges "Is this message trying to sell something? Possible answers: yes,
             <tr><td><code>{name}</code></td><td><span class="en">the viewer's display name</span><span class="tr">izleyicinin görünen adı</span></td></tr>
             <tr><td><code>{user}</code></td><td><span class="en">the login name, lowercase</span><span class="tr">giriş adı, küçük harfli</span></td></tr>
             <tr><td><code>{content}</code></td><td><span class="en">the message text</span><span class="tr">mesaj metni</span></td></tr>
+            <tr><td><code>{bits}</code> or <code>{cheer_bits}</code></td><td><span class="en">bits attached to a cheer; also <code>{amount}</code> and <code>{value}</code></span><span class="tr">bir bit mesajındaki bit sayısı; ayrıca <code>{amount}</code> ve <code>{value}</code></span></td></tr>
             <tr><td><code>{channel}</code></td><td><span class="en">your channel name</span><span class="tr">kanal adınız</span></td></tr>
             <tr><td><code>{count}</code></td><td><span class="en">the chat message counter</span><span class="tr">sohbet mesajı sayacı</span></td></tr>
             <tr><td><code>{variable}</code></td><td><span class="en">any variable name, for example <code>{points}</code></span><span class="tr">herhangi bir değişken adı, örneğin <code>{points}</code></span></td></tr>
@@ -769,13 +779,13 @@ when ai judges "Is this message trying to sell something? Possible answers: yes,
           </tbody>
         </table>
         <p>
-          <span class="en">Command arguments are taken from the text after the command word. With <code>when command "!buy"</code>, a viewer typing <code>!buy 3 hats</code> produces <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> and <code>{arg_count}</code> = <code>2</code>. Quoted phrases stay together: <code>!buy "red hat"</code> gives <code>{arg1}</code> = <code>red hat</code>. The argument tokens work in replies, announcements, text sources, game commands and dictionary values.</span>
-          <span class="tr">Komut argümanları, komut kelimesinden sonraki metinden alınır. <code>when command "!buy"</code> ile bir izleyici <code>!buy 3 hats</code> yazdığında <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> ve <code>{arg_count}</code> = <code>2</code> olur. Tırnaklı ifadeler bir arada kalır: <code>!buy "red hat"</code> için <code>{arg1}</code> = <code>red hat</code>. Argüman belirteçleri yanıtlarda, duyurularda, metin kaynaklarında, oyun komutlarında ve sözlük değerlerinde çalışır.</span>
+          <span class="en">Command arguments are taken from the text after the command word. With <code>when command "buy"</code>, a viewer typing <code>buy 3 hats</code> (with your configured prefix) produces <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> and <code>{arg_count}</code> = <code>2</code>. Quoted phrases stay together: <code>buy "red hat"</code> gives <code>{arg1}</code> = <code>red hat</code>. The argument tokens work in replies, announcements, text sources, game commands and dictionary values.</span>
+          <span class="tr">Komut argümanları, komut kelimesinden sonraki metinden alınır. <code>when command "buy"</code> ile bir izleyici <code>buy 3 hats</code> yazdığında <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> ve <code>{arg_count}</code> = <code>2</code> olur. Tırnaklı ifadeler bir arada kalır: <code>buy "red hat"</code> için <code>{arg1}</code> = <code>red hat</code>. Argüman belirteçleri yanıtlarda, duyurularda, metin kaynaklarında, oyun komutlarında ve sözlük değerlerinde çalışır.</span>
         </p>
-        <pre><code>when command "!order"
+        <pre><code>when command "order"
     reply "{name}, your order: {args} ({arg_count} item(s))"
 
-when command "!duel"
+when command "duel"
     announce "{name} challenges {arg1} to a duel!" as orange</code></pre>
         <div class="callout warn">
           <p><strong><span class="en">Curly braces are not always needed</span><span class="tr">Küme parantezleri her zaman gerekmez</span></strong><br>
@@ -816,8 +826,8 @@ when command "!duel"
           <span class="tr"><em>Başka bir izleyici olarak test et</em> bölümüne izleyici adı, bir rol (izleyici, moderatör, yayıncı) ve mesaj metni yazıp Gönder'e basın. Bot, gerçek kural zincirini o kişi sohbete yazmış gibi çalıştırır; anahtar kelimeler, komutlar, bekleme süreleri ve <code>{arg1}</code>/<code>{args}</code> normal davranır. Sonuç etkinlik akışında ve kayıtlarda görünür.</span>
         </p>
         <p>
-          <span class="en">Use this to check the exact command syntax you plan to document for chat, for example <code>!buy 3 hats</code> or <code>!duel ada</code>, especially when a rule uses command arguments.</span>
-          <span class="tr">Sohbet için belgelemeyi planladığınız tam komut sözdizimini denemek için bunu kullanın; örneğin <code>!buy 3 hats</code> veya <code>!duel ada</code>. Bu özellikle komut argümanları kullanan kurallar için önemlidir.</span>
+          <span class="en">Use this to check the exact command syntax you plan to document for chat, for example <code>buy 3 hats</code> or <code>duel ada</code>, especially when a rule uses command arguments.</span>
+          <span class="tr">Sohbet için belgelemeyi planladığınız tam komut sözdizimini denemek için bunu kullanın; örneğin <code>buy 3 hats</code> veya <code>duel ada</code>. Bu özellikle komut argümanları kullanan kurallar için önemlidir.</span>
         </p>
 
         <h3><span class="en">Run a demo chat simulation</span><span class="tr">Demo sohbet simülasyonu çalıştırın</span></h3>

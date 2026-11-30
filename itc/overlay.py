@@ -60,7 +60,10 @@ class OverlayServer:
         app.router.add_get("/assets/{path:.*}", self._serve_asset)
         app.router.add_get("/media/{path:.*}", self._serve_media)
 
-        self._runner = web.AppRunner(app, access_log=None)
+        # A browser source keeps an SSE connection open forever.  A short
+        # shutdown timeout makes stopping the bot (or switching to a new
+        # simulation) immediate instead of waiting on those connections.
+        self._runner = web.AppRunner(app, access_log=None, shutdown_timeout=1.0)
         await self._runner.setup()
         self._site = web.TCPSite(self._runner, self.host, self.port)
         try:
@@ -78,6 +81,12 @@ class OverlayServer:
             self.open_browser()
 
     async def stop(self) -> None:
+        # Ask every open browser source to leave its SSE loop before cleanup.
+        for queue in list(self._clients):
+            try:
+                queue.put_nowait({"type": "__bye__"})
+            except asyncio.QueueFull:
+                pass
         if self._runner:
             await self._runner.cleanup()
         self._runner = None
@@ -213,6 +222,8 @@ class OverlayServer:
             while True:
                 try:
                     message = await asyncio.wait_for(queue.get(), KEEPALIVE_INTERVAL)
+                    if message.get("type") == "__bye__":
+                        break
                     data = json.dumps(message, ensure_ascii=False)
                     await response.write(
                         f"data: {data}\n\n".encode("utf-8")

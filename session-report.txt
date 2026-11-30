@@ -297,3 +297,88 @@ C. Genel değerlendirme (Türkçe)
    makinede yapılamadı; OBS ve yerel akışlar doğrulandı. Yayına geçmeden
    önce kısa bir canlı test ve tercihen kod imzalama önerilir.
 ================================================================================
+
+================================================================================
+INTERACTIVETWITCHCHAT — OTURUM RAPORU (2026-11-30, devam turu)
+================================================================================
+
+A. Bu oturumda yapılanlar
+   • Kaydetme hatası (errno 13 / "Could not save" / POST /api/program 500)
+     kökten giderildi: atomik yazma, yedek yazma denemesi, tüm runtime
+     kaydetme yollarında OSError yakalama ve anlaşılır storage hatası.
+   • "Could not open studio log file" hatası için %TEMP% yedek günlük yolu.
+   • Veri klasörü yazılamıyorsa APPDATA → LOCALAPPDATA → ev → geçici klasör
+     sırasıyla güvenli yedek; eski ayarlar kopyalanıyor.
+   • Guide ve "Kaplamayı aç" düğmeleri artık tarayıcıyı gerçekten açıyor;
+     açılamazsa adres arayüzde gösteriliyor.
+   • OBS testi: eski LAN IP'si (192.168.1.3) yerine 127.0.0.1 deneniyor;
+     OBS'nin kendi WebSocket ayar dosyasındaki güncel port/şifre keşfedilip
+     test başarılıysa Studio ayarları güncelleniyor. Şifre loglanmıyor.
+     Bu makinede gerçek OBS'ye bağlanıldı ve etkin sahne "Sahne" okundu.
+     Yanlış şifrede "WebSocket password rejected" mesajı veriliyor.
+   • Uzun örneklerin Block View'ı artık üst üste binmiyor: bloklar gerçek
+     yüksekliklerine göre alt alta yerleştiriliyor, kapsayıcı büyüyor ve
+     zoomToFit uygulanıyor.
+   • Örnek sayısı 78'e çıktı; her blok en az bir örnekte kullanılıyor.
+     AI blokları bilinçli olarak yalnızca birer örnekte (ask ai ve ai judges).
+   • Açık uçlu örnekler: sınırsız teklifli, dict bakiyesi ve en yüksek teklif
+     kontrolü yapan auction house; komutla birden çok OBS metin kaynağı;
+     bit sayısı/isim/mesaj içeren bit uyarısı.
+   • Yeni "rastgele sayı" değişkeni: DSL, blok, derleyici ve örnek
+     (`set variable roll to random 1 6`, `act_set_var_random`).
+   • {prefix} desteği: metin yer tutucuları, komut ayrıştırıcı, presetler,
+     örnekler ve kılavuz artık {prefix}hello kullanıyor; Ayarlar'daki önek
+     değişince kod değiştirmek gerekmiyor.
+   • cheer mesajlarında {bits}/{amount}; yardım penceresinde "bu bloğu kullanan
+     örnekler" kısayolları.
+   • tests/__init__.py eklendi; README'deki standart unittest komutu artık
+     doğrudan çalışıyor.
+
+B. Doğrulama
+   • unittest: 227 test OK (yeni random/prefix/bits testleri dahil).
+   • node --check: değişen tüm JS dosyaları temiz.
+   • 78 örnek compile_dsl + program_to_workspace ile hatasız; blok kapsaması
+     tam (yalnızca dinamik act_call_function ayrı tanımlı).
+   • Studio API: /api/program GET+POST, /api/code ve /api/dsl/blocks
+     (random, auction, bits) hatasız.
+   • Gerçek OBS: keşfedilen güncel ayarlarla bağlantı başarılı, sahne "Sahne".
+   • HANDOFF.md §12 bu turun ayrıntılarını içeriyor.
+
+C. Genel değerlendirme (Türkçe)
+   Bu turda kullanıcıyı doğrudan engelleyen hatalar kapatıldı: kaydetme
+   artık hata verse bile uygulamayı çökertmiyor ve anlaşılır mesaj veriyor;
+   OBS bağlantısı bu makinede gerçekten kuruldu; Guide ve kaplama düğmeleri
+   tarayıcıyı açıyor. Örnekler daha açık uçlu hâle geldi, sınırsız teklif ve
+   dict bakiye kontrolü eklendi, rastgele değer ve {prefix} desteği geldi.
+   Her blok en az bir örnekte, AI blokları yalnızca birer örnekte kullanılıyor;
+   yardım penceresinden ilgili örneğe tek tıkla gidilebiliyor.
+
+   Kalan iş: bu değişikliklerle onedir exe ve zip'i yeniden üretmek. Gerçek
+   Twitch hesabıyla canlı yayın testi hâlâ bu makinede yapılamadı; yayına
+   geçmeden önce kısa bir canlı test önerilir.
+================================================================================
+
+D. Yeniden derleme ve donmuş exe doğrulaması (30.11.2026 17:15)
+   • Son DSL düzeltmelerinden (komut hata metni, {placeholder} rastgele
+     değer kontrolü) sonra onedir exe ve zip yeniden üretildi:
+     dist/InteractiveTwitchChat/InteractiveTwitchChat.exe (17:11),
+     dist/InteractiveTwitchChat.zip (17:12).
+   • Donmuş exe ayrı portta çalıştırıldı: /api/state 200, /api/code POST
+     "applied": true (ERRNO13 yok), /api/dsl/blocks {prefix} komutunu
+     derledi, yeni cheer-bits-alert örneği paket içinde, docs 200.
+   • Pencere başlığı: InteractiveTwitchChat Studio. Test süreci kapatıldı.
+   • unittest: 227 test OK.
+
+================================================================================
+E. Son tur: panel, simülasyon ve yayın temizliği (30.11.2026 23:00)
+   • Panel kural listesi kod modunu koruyor; değişmemiş blok önizlemesi
+     geri yazılsa bile Kod programı ezilmiyor. Kural adları "command dance"
+     biçiminde, `!`/`{prefix}` yok.
+   • Simülasyon başlatma 121 sn → 0.06 sn, durdurma 20 sn → 0.003 sn.
+     Neden: açık kaplama SSE bağlantıları aiohttp cleanup'ını bekletiyordu;
+     kısa shutdown_timeout ve bye iletisi eklendi.
+   • Kaplama ve Guide uygulama içi çerçevede açılıyor; harici tarayıcı
+     zorunlu değil.
+   • README kısaltıldı (İngilizce, Turkish Support).
+   • 228 unittest OK; 78 JS + 18 Python örneği hatasız; onedir exe + zip
+     yeniden derlendi ve donmuş exe API'leri doğrulandı.

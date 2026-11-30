@@ -15,7 +15,7 @@ class ConfettiBurst(Action):
 
     name = "ConfettiBurst"
 
-    def __init__(self, message: str = "🎉 CONFETTI 🎉") -> None:
+    def __init__(self, message: str = "CONFETTI") -> None:
         self.message = message
 
     async def run(self, ctx) -> None:
@@ -44,7 +44,7 @@ class ChattyUserTrigger(Trigger):
 
 def setup(bot) -> None:
     # 1) Custom action class.
-    bot.rules.keyword("!party", ConfettiBurst("🎉 {name} PARTY 🎉"),
+    bot.rules.keyword("party", ConfettiBurst("{name} PARTY"),
                       name="party")
 
     # 2) Function action with render + direct bot access.
@@ -71,7 +71,7 @@ def setup(bot) -> None:
     # 5) Raw event handlers.
     async def on_message(message):
         if "cheese" in message.content.lower():
-            await bot.overlay.show_text("🧀", duration=2, position="center")
+            await bot.overlay.show_text("CHEESE", duration=2, position="center")
 
     bot.events.on("message", on_message)
     bot.events.on(

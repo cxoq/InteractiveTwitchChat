@@ -82,12 +82,18 @@ class _DictValues(dict):
 
 
 def render_template(template: str, *, message: Any = None,
-                    store: "DictStore | None" = None) -> str:
-    """Substitute message placeholders in a dictionary key or value."""
+                    store: "DictStore | None" = None,
+                    prefix: str = "!") -> str:
+    """Substitute message placeholders in a dictionary key or value.
+
+    ``prefix`` is the configured command prefix (defaults to ``!``); pass the
+    bot's prefix so ``{arg1}`` stays correct when the user changes it.
+    """
     content = getattr(message, "content", "") if message is not None else ""
     text = str(content or "").strip()
     rest = text
-    if text.startswith("!"):
+    prefix = prefix or ""
+    if prefix and text.startswith(prefix):
         parts = text.split(None, 1)
         rest = parts[1] if len(parts) > 1 else ""
     tokens = rest.split()

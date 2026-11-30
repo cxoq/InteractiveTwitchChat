@@ -96,10 +96,17 @@ class ChatCommandTrigger(Trigger):
 
     async def check(self, message: ChatMessage) -> bool:
         text = message.content.lstrip()
+        lowered = text.lower()
         token = self.prefix + self.command
-        if not text.lower().startswith(token.lower()):
+        if lowered.startswith(token.lower()):
+            rest = text[len(token):]
+        elif lowered.startswith(self.command.lower()):
+            # Commands are written without a prefix in the Studio, and the
+            # built-in test box sends the text exactly as typed.  Accept the
+            # bare command too, but only as a whole word.
+            rest = text[len(self.command):]
+        else:
             return False
-        rest = text[len(token):]
         if rest and not rest[0].isspace():
             return False
         if not self.admin_only:
@@ -231,6 +238,15 @@ class TwitchEventTrigger(Trigger):
         self.min_value = int(min_value or 0)
 
     async def check(self, message: ChatMessage) -> bool:
+        if self.kind == "cheer":
+            # A cheer arrives either as an EventSub notification or as a normal
+            # chat message carrying Twitch's ``bits`` tag.
+            amount = message.bits
+            if amount <= 0 and message.source == "twitch":
+                amount = int(_as_number(message.event_value, 0.0))
+            if amount <= 0:
+                return False
+            return self.min_value <= 0 or amount >= self.min_value
         if message.source != "twitch":
             return False
         if str(message.event_name).lower() != self.kind:
@@ -424,7 +440,10 @@ class DictCompareTrigger(Trigger):
         store = getattr(self.bot, "dicts", None)
         if store is None:
             return False
-        key = render_template(self.key, message=message, store=store)
+        prefix = getattr(getattr(self.bot.config, "commands", None),
+                         "prefix", "!") or "!"
+        key = render_template(self.key, message=message, store=store,
+                              prefix=prefix)
         exists = store.has(self.dict_name, key)
         if self.operator in ("exists", "is set"):
             return exists
@@ -433,7 +452,8 @@ class DictCompareTrigger(Trigger):
         if not exists:
             return False
         actual = store.get(self.dict_name, key)
-        expected = render_template(self.value, message=message, store=store)
+        expected = render_template(self.value, message=message, store=store,
+                                   prefix=prefix)
         return _compare(actual, self.operator, expected)
 
     def __repr__(self) -> str:
@@ -825,6 +845,33 @@ class SetVariableAction(Action):
         self.bot.vars[self.var_name] = number if number is not None else raw
 
 
+class RandomVariableAction(Action):
+    """Store a random number in a variable (the "roll a number" action)."""
+
+    name = "RandomVariableAction"
+
+    def __init__(self, bot: "InteractiveBot", name: str, low: str,
+                 high: str) -> None:
+        self.bot = bot
+        self.var_name = name
+        self.low = low
+        self.high = high
+
+    async def run(self, ctx: ActionContext) -> None:
+        try:
+            low = float(ctx.render(self.low))
+            high = float(ctx.render(self.high))
+        except (TypeError, ValueError):
+            return
+        if high < low:
+            low, high = high, low
+        if low.is_integer() and high.is_integer():
+            value: float | int = random.randint(int(low), int(high))
+        else:
+            value = round(random.uniform(low, high), 2)
+        self.bot.vars[self.var_name] = value
+
+
 class ChangeVariableAction(Action):
     name = "ChangeVariableAction"
 
@@ -1010,15 +1057,27 @@ class PythonCodeAction(Action):
 class StartRaffleAction(Action):
     name = "StartRaffleAction"
 
-    def __init__(self, duration: float, keyword: str, winners: int) -> None:
+    def __init__(self, duration: Any, keyword: str, winners: Any) -> None:
         self.duration = duration
         self.keyword = keyword
         self.winners = winners
 
     async def run(self, ctx: ActionContext) -> None:
+        # Duration and winner count may be literals or chat arguments such as
+        # {arg1}; resolve them when the rule actually runs.
+        try:
+            duration = float(ctx.render(str(self.duration)))
+        except (TypeError, ValueError):
+            duration = 120.0
+        try:
+            winners = int(float(ctx.render(str(self.winners))))
+        except (TypeError, ValueError):
+            winners = 1
+        keyword = ctx.render(self.keyword).strip() or "join"
         await ctx.bot.start_raffle(
-            duration=self.duration, keyword=self.keyword,
-            winners=max(1, self.winners),
+            duration=max(1.0, min(duration, 86400.0)),
+            keyword=keyword,
+            winners=max(1, min(winners, 100)),
         )
 
 

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from itc.actions import ActionContext
+from itc.events import ChatMessage
 from itc.studio.blockify import program_to_workspace
 from itc.studio.config_store import load_code, save_code
 from itc.studio.dsl import EXAMPLES, STARTER_CODE, compile_dsl
@@ -19,6 +22,7 @@ from itc.studio.extras import (
     PythonCodeAction,
     RandomBranchAction,
     RepeatAction,
+    RandomVariableAction,
     RoleTrigger,
     StopMediaAction,
 )
@@ -360,6 +364,44 @@ class ErrorTest(unittest.TestCase):
 
         self.assertTrue(program.has_errors)
         self.assertEqual(program.errors[0].code, "dsl_bad_regex")
+
+
+class PrefixBitsRandomTest(unittest.TestCase):
+
+    def test_prefix_placeholder_command_uses_configured_prefix(self):
+        bot = _StubBot()
+        bot.config.commands.prefix = "?"
+        program = compile_dsl(
+            bot, 'when command "{prefix}hello"\n    say "hi"\n')
+
+        self.assertFalse(program.has_errors)
+        trigger = program.rules[0].trigger
+        self.assertIsInstance(trigger, ChatCommandTrigger)
+        self.assertEqual(trigger.prefix, "?")
+        self.assertEqual(trigger.command, "hello")
+
+    def test_render_prefix_bits_and_amount(self):
+        bot = _StubBot()
+        message = ChatMessage(
+            channel="demo", user_login="alice", content="cheer100",
+            tags={"bits": "100"})
+        ctx = ActionContext(bot=bot, message=message)
+
+        self.assertEqual(ctx.render("{prefix}hello"), "!hello")
+        self.assertEqual(ctx.render("{bits} {amount}"), "100 100")
+        self.assertEqual(message.bits, 100)
+
+    def test_random_variable_sets_number_in_range(self):
+        bot = _StubBot()
+        bot.vars = {}
+        program = compile_dsl(
+            bot, "when always\n    set variable roll to random 1 6\n")
+
+        self.assertFalse(program.has_errors)
+        action = program.rules[0].action
+        self.assertIsInstance(action, RandomVariableAction)
+        asyncio.run(action.run(ActionContext(bot=bot)))
+        self.assertIn(bot.vars["roll"], [1, 2, 3, 4, 5, 6])
 
 
 class CodeStorageTest(unittest.TestCase):

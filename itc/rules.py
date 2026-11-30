@@ -48,7 +48,7 @@ class RuleBook:
 
     >>> rules = RuleBook(bot)
     >>> rules.nth(1000, ban_author())          # ban whoever sent message 1000
-    >>> rules.keyword("!dance", play_media("dance.mp4"))
+    >>> rules.keyword("dance", play_media("dance.mp4"))
     """
 
     def __init__(self, bot: "InteractiveBot | None" = None) -> None:

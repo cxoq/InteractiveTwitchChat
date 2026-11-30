@@ -672,7 +672,7 @@
     message0: ITC.t("blk.act_raffle_start.title"),
     args0: [
       { type: "field_number", name: "DURATION", value: 120, min: 0, precision: 1 },
-      { type: "field_input", name: "KEYWORD", text: "!join", spellcheck: false },
+      { type: "field_input", name: "KEYWORD", text: "join", spellcheck: false },
       { type: "field_number", name: "WINNERS", value: 1, min: 1, precision: 1 }
     ],
     previousStatement: null,
@@ -716,6 +716,17 @@
     args0: [
       { type: "field_input", name: "VAR", text: "points", spellcheck: false },
       { type: "field_input", name: "VALUE", text: "0", spellcheck: false }
+    ],
+    previousStatement: null,
+    nextStatement: null
+  });
+
+  def("variables", "act_set_var_random", {
+    message0: ITC.t("blk.act_set_var_random.title"),
+    args0: [
+      { type: "field_input", name: "VAR", text: "roll", spellcheck: false },
+      { type: "field_number", name: "MIN", value: 1 },
+      { type: "field_number", name: "MAX", value: 6 }
     ],
     previousStatement: null,
     nextStatement: null
@@ -1402,7 +1413,7 @@
       "act_obs_request"]],
     ["games", ["act_raffle_start", "act_raffle_draw", "act_raffle_cancel",
       "act_poll_start", "act_poll_end"]],
-    ["variables", ["act_set_var", "act_change_var", "act_dict_set",
+    ["variables", ["act_set_var", "act_set_var_random", "act_change_var", "act_dict_set",
       "act_dict_default", "act_dict_change", "act_dict_delete", "act_dict_clear"]],
     ["control", ["act_if", "act_repeat", "act_random_branch"]],
     ["ai", ["cond_ai_judge", "act_ai_generate"]],

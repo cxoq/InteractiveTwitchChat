@@ -937,8 +937,7 @@ ve çalışma zamanını etkilemez.
   ve native pencere doğrulaması; sonra zip.
 * `[ ]` `session-report.txt` yeni tarihli bölüm + Türkçe genel değerlendirme.
 * `[ ]` **Commit + push** (kullanıcı izin verdi; `config.yaml` ve `data*/`
-  commit edilmeyecek). Commit mesajı sonunda
-  `Co-Authored-By: Claude Code <noreply@anthropic.com>`.
+  commit edilmeyecek). Commit mesajı kısa ve açıklayıcı olmalı.
 
 **Kesinlikle korunacaklar:** PyInstaller onedir (onefile yok), EN+TR i18n,
 neon/glow/gradient/emoji yok, `config.yaml`/token commit edilmez.
@@ -1449,7 +1448,7 @@ node --check studio_ui/js/i18n.js
 
 ---
 
-## 11. Ajan için çalışma protokolü
+## 11. Geliştirme notları
 
 1. Bu dosyayı oku; sadece değiştireceğin dosyaları aç.
 2. Değişiklikten sonra `node --check` (JS) ve
@@ -1457,8 +1456,8 @@ node --check studio_ui/js/i18n.js
    çalıştır. Mümkünse sunucuyu başlatıp headless ekran görüntüsüyle doğrula.
 3. Bir kilometre taşı bitince bu dosyanın §2.4/§2.5 bölümlerini güncelle.
 4. Kullanıcıya her zaman Türkçe özet ver; kod/commit mesajları İngilizce olabilir.
-5. Commit/push yalnızca kullanıcı isterse. Commit mesajı sonuna:
-   `Co-Authored-By: Claude Code <noreply@anthropic.com>`
+5. Commit/push yalnızca kullanıcı isterse. Commit mesajı kısa ve açıklayıcı
+   olmalı.
 6. **Her oturumun sonunda `session-report.txt` güncellenmelidir.** Dosya
    kullanıcının okuyacağı Türkçe bir özet içerir: o oturumda yapılanlar,
    DougDougAnalysis.txt sonundaki 5 fazın (game bridge, speech-to-text,
@@ -1466,3 +1465,98 @@ node --check studio_ui/js/i18n.js
    (test sayısı, build) ve dosyanın sonunda güncel **genel değerlendirme /
    öneriler** bölümü. Önceki oturumun bilgilerini silmek yerine tarih atarak
    yeni bölüm ekle; en üstte "Son güncelleme" satırını değiştir.
+
+---
+
+## 12. 2026-11-30 — Kalıcılık, örnekler ve OBS turu
+
+Bu bölüm, önceki oturumun devamıdır; ajan yeniden başlarsa buradan sürdürmeli.
+
+### Düzeltilenler
+
+* **Kaydetme / errno 13:** `config_store.write_text_atomic` (yeniden adlandırmalı
+  yazma + doğrudan yazma + kısa bekleme) eklendi. `save_program`, `save_code`,
+  `use_blocks_mode`, `update_config`, `update_ui` OSError'ı yakalayıp
+  `{"ok": false, "code": "storage", "dataDir": ...}` döndürüyor; aiohttp 500
+  sızmıyor. Veri klasörü seçimi gerçek yazma denemesiyle yapılıyor, olmazsa
+  APPDATA → LOCALAPPDATA → ev → geçici klasöre düşüyor.
+* **"Could not open studio log file":** günlük dosyası veri klasörüne
+  yazılamazsa `%TEMP%/InteractiveTwitchChat/studio.log` kullanılıyor.
+* **Guide / overlay açma:** `itc/studio/external.py` ile `os.startfile` →
+  `cmd /c start` → `webbrowser` sırası; `/api/open` docs URL'si isteğin
+  origin'inden üretiliyor. Tarayıcı açılamazsa URL arayüzde gösteriliyor.
+* **OBS testi:** kayıtlı adres `192.168.1.3` gibi eski bir LAN IP'siyse önce
+  `127.0.0.1` denenir. OBS'nin kendi
+  `plugin_config/obs-websocket/config.json` dosyasındaki güncel port/şifre
+  okunur; test başarılı olursa Studio ayarları güncellenir ve arayüz formu
+  yenilenir. Şifre loglanmaz. Bu makinede gerçek OBS'ye bağlanıp
+  `scene: "Sahne"` alındı. Kimlik doğrulama hatası ayrı ve anlaşılır mesaj verir.
+* **Uzun Block View:** sunucu tüm kuralları aynı y'ye yığsa da istemci
+  `arrangeExampleBlocks` ile gerçek yüksekliklere göre yerleştiriyor, kapsayıcı
+  yüksekliğini büyütüyor (en fazla 720 px) ve `zoomToFit` uyguluyor.
+* **Örnekler:** 78 şablon; hepsi `compile_dsl` ile hatasız. Her blok türü en az
+  bir örnekte kullanılıyor (`ban user` ve `act_set_var_random` eklendi).
+  AI blokları yalnızca birer örnekte: `ask ai` → `ai-welcome`,
+  `ai judges` → `event-ai-moderation`.
+* **Yeni özellikler:** `set variable X to random A B` / `act_set_var_random`;
+  `{prefix}` komut ayrıştırıcıda ve metin yer tutucularında; cheer mesajlarında
+  `ChatMessage.bits`, `{bits}`/`{amount}`; `{prefix}` tüm preset, örnek ve
+  doküman komutlarında.
+* **Açık uçlu örnekler:** `adv-auction-house` artık `{arg1}` ile sınırsız teklif
+  kabul eder, `dict "gold"` bakiyesini ve mevcut en yüksek teklifi kontrol eder,
+  satışta bakiyeden düşer; `adv-obs-text-console` ve `obs-two-texts` birden çok
+  OBS metin kaynağını komutla yönetir; `cheer-bits-alert` bit adı/mesajı/bit
+  sayısını ayrı kaynağa yazar.
+* **Yardım → örnek kısayolları:** blok yardım penceresi, o bloğu kullanan
+  örnekleri listeler; tıklayınca Örnekler sayfasındaki ilgili akordeon açılır.
+
+### Doğrulama
+
+* `python -m unittest discover -s tests -q` → **227 test OK**.
+* `node --check` tüm değişen JS dosyalarında temiz.
+* 78 örnek `compile_dsl` + `program_to_workspace` ile hatasız; blok kapsaması
+  tam.
+* Studio API: `/api/program` GET+POST, `/api/code`, `/api/dsl/blocks`
+  (random/auction/bits) temiz.
+* Gerçek OBS: keşfedilen ayarlarla bağlantı OK, `scene: "Sahne"`.
+
+### Kalan işler
+
+* `dist/` onedir exe ve zip son DSL düzeltmelerinden sonra yeniden derlendi
+  (2026-11-30 17:11/17:12). Donmuş exe ile `/api/state`, `/api/code` POST
+  (kaydetme) ve yeni örnek/DSL içerikleri doğrulandı; pencere başlığı
+  `InteractiveTwitchChat Studio`.
+* Gerçek Twitch tokenıyla canlı yayın duman testi bu makinede yapılamadı.
+
+## 13. 2026-11-30 — Son tur: panel, simülasyon ve yayın temizliği
+
+* **Panel kuralları:** Kod programı etkinken Önizleme blokları aynen geri
+  yazılırsa sunucu artık modu değiştirmiyor; `save_program_workspace` DSL
+  programını koruyor. İstemci ayrıca yüklediği anlık görüntüyü (`loadedSnapshot`)
+  hatırlıyor ve değişmemiş çalışma alanını otomatik kaydetmiyor. Böylece
+  Editör'ü açmak eski blok kopyasıyla Kod kurallarını ezemiyor.
+* **Kural adları:** Panelde `command "dance"` yerine `command dance` görünüyor;
+  `!` ve `{prefix}` etiketlerden tamamen kaldırıldı.
+* **Simülasyon donması:** Asıl neden, tarayıcı kaplaması bağlıyken
+  `AppRunner.cleanup()` çağrısının açık SSE bağlantısını beklemesiydi.
+  Kaplama, köprü ve Studio sunucusunda `shutdown_timeout=1.0`; SSE
+  döngüleri `__bye__` / `bye` iletisiyle hemen kapanıyor. Test kaplaması
+  kapatma 3 saniyeyle sınırlandı. Ölçüm: 250 mesajlık simülasyon başlatma
+  0.06 sn, durdurma 0.003 sn (önceden 121 sn / 20 sn).
+* **Hazır bekleme süresi:** Bot başlangıç beklemesi 35 → 10 sn, durdurma
+  beklemesi 20 → 8 sn.
+* **Kaplama ve Guide:** Kaplama düğmesi sunucuyu başlatıp uygulama içi
+  çerçevede açıyor (`open: false` ile harici tarayıcı zorlanmıyor); Guide
+  yalnızca yerel `/docs/` sayfasını çerçevede açıyor.
+* **Çekiliş argümanları:** Kod sekmesi örneği de `{arg1}` saniye ve
+  `{arg2}` kazanan kullanıyor; örnek açıklaması 120 sn / 1 kazanana düşüşü
+  belirtiyor.
+* **README:** 321 satırdan kısa, İngilizce, okunabilir sürüme indirildi;
+  Languages bölümünde **Turkish Support** belirtildi.
+* **Derleme:** `build_exe.bat` artık `python -m pip` kullanıyor (pip.exe
+  shim'i kurulu tekerleklerde yanlışlıkla hata kodu döndürüyordu).
+* **Doğrulama:** 228 unittest OK; dört JS dosyası `node --check` temiz;
+  78 JS + 18 Python örneği hatasız derlendi; onedir exe ve zip yeniden
+  üretildi; donmuş exe ile `/api/state`, `/api/code`, `/api/program`
+  (aynalı yazma), `/api/open`, simülasyon başlat/durdur ve `/docs/`
+  doğrulandı. Gizli dosya (config.yaml / .env) commit edilmedi.
