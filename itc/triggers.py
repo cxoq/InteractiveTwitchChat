@@ -56,6 +56,7 @@ class KeywordTrigger(Trigger):
         self.pattern = pattern
         self.regex = regex
         self.ignore_case = ignore_case
+        self.whole_word = whole_word
         self.users = {u.lower().lstrip("@") for u in users} if users else None
         flags = re.IGNORECASE if ignore_case else 0
         if regex:

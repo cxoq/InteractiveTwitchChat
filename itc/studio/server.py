@@ -66,9 +66,11 @@ class StudioServer:
         app.router.add_post("/api/program", self._post_program)
         app.router.add_post("/api/program/validate", self._validate_program)
         app.router.add_post("/api/program/test", self._test_program)
+        app.router.add_post("/api/agent", self._agent_generate)
         app.router.add_get("/api/code", self._get_code)
         app.router.add_post("/api/code", self._post_code)
         app.router.add_post("/api/code/validate", self._validate_code)
+        app.router.add_post("/api/dsl/blocks", self._dsl_blocks)
         app.router.add_post("/api/mode", self._post_mode)
         app.router.add_get("/api/presets", self._get_presets)
         app.router.add_post("/api/rules/enabled", self._post_rules_enabled)
@@ -81,6 +83,9 @@ class StudioServer:
         app.router.add_post("/api/media/upload", self._upload_media)
         app.router.add_post("/api/media/delete", self._delete_media)
         app.router.add_post("/api/ui", self._post_ui)
+        app.router.add_post("/api/overlay/test", self._overlay_test)
+        app.router.add_post("/api/obs/test", self._obs_test)
+        app.router.add_post("/api/simulate/message", self._simulate_message)
         app.router.add_post("/api/open", self._open)
         app.router.add_post("/api/quit", self._quit)
         app.router.add_get("/api/events", self._events)
@@ -245,6 +250,11 @@ class StudioServer:
         payload = await self._json(request)
         return web.json_response(await self.runtime.test_message(payload))
 
+    async def _agent_generate(self, request: web.Request) -> web.Response:
+        payload = await self._json(request)
+        result = await self.runtime.agent_generate(payload.get("prompt", ""))
+        return web.json_response(result, status=200 if result.get("ok") else 400)
+
     # ------------------------------------------------------------------
     # Simple language ("code") editor
     # ------------------------------------------------------------------
@@ -261,6 +271,33 @@ class StudioServer:
         payload = await self._json(request)
         source = str(payload.get("source", ""))
         return web.json_response(self.runtime.validate_code_source(source))
+
+    async def _dsl_blocks(self, request: web.Request) -> web.Response:
+        """Return the Blockly workspace JSON for a piece of DSL source.
+
+        The Examples page uses this to render a read-only block preview and to
+        append the example's blocks to the visual editor.
+        """
+        from types import SimpleNamespace
+
+        from .blockify import program_to_workspace
+        from .dsl import compile_dsl
+
+        payload = await self._json(request)
+        source = str(payload.get("source", ""))
+        bot = SimpleNamespace(
+            config=self.runtime.config,
+            ai_enabled=True,
+            vars={},
+            dicts=None,
+        )
+        program = compile_dsl(bot, source)
+        workspace = program_to_workspace(program)
+        return web.json_response({
+            "ok": not program.has_errors,
+            "workspace": workspace,
+            "issues": [issue.to_dict() for issue in program.issues],
+        })
 
     async def _post_mode(self, request: web.Request) -> web.Response:
         payload = await self._json(request)
@@ -363,6 +400,23 @@ class StudioServer:
     # ------------------------------------------------------------------
     # Misc
     # ------------------------------------------------------------------
+    async def _overlay_test(self, request: web.Request) -> web.Response:
+        payload = await self._json(request)
+        result = await self.runtime.test_overlay_media(payload)
+        return web.json_response(result,
+                                 status=200 if result.get("ok") else 500)
+
+    async def _obs_test(self, request: web.Request) -> web.Response:
+        result = await self.runtime.test_obs()
+        return web.json_response(result,
+                                 status=200 if result.get("ok") else 500)
+
+    async def _simulate_message(self, request: web.Request) -> web.Response:
+        payload = await self._json(request)
+        result = await self.runtime.simulate_message(payload)
+        return web.json_response(result,
+                                 status=200 if result.get("ok") else 400)
+
     async def _open(self, request: web.Request) -> web.Response:
         payload = await self._json(request)
         target = str(payload.get("target", ""))
@@ -373,8 +427,9 @@ class StudioServer:
             self.runtime.open_media_dir()
             return web.json_response({"ok": True})
         if target == "overlay":
-            url = self.runtime.open_overlay()
-            return web.json_response({"ok": True, "url": url})
+            result = await self.runtime.open_overlay()
+            return web.json_response(result,
+                                     status=200 if result.get("ok") else 500)
         if target == "docs":
             url = f"http://{self.host}:{self.port}/docs/"
             try:

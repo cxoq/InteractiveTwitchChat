@@ -41,6 +41,36 @@ class _SafeDict(dict):
         return "{" + key + "}"
 
 
+def message_arguments(content: str, bot: Any = None) -> dict[str, Any]:
+    """Expose the words after a command as ``{args}`` and ``{arg1}`` ….
+
+    ``!buy 3 hats`` gives ``{args}`` = ``3 hats``, ``{arg1}`` = ``3`` and
+    ``{arg2}`` = ``hats``.  Plain messages (no command prefix) keep the whole
+    text in ``{args}`` so keyword rules can still read every word.
+    """
+    text = str(content or "").strip()
+    prefix = "!"
+    try:
+        prefix = getattr(getattr(getattr(bot, "config", None), "commands", None),
+                         "prefix", "!") or "!"
+    except Exception:  # noqa: BLE001
+        prefix = "!"
+    rest = text
+    if prefix and text.startswith(prefix):
+        parts = text.split(None, 1)
+        rest = parts[1] if len(parts) > 1 else ""
+    tokens = rest.split()
+    values: dict[str, Any] = {
+        "args": rest,
+        "arguments": rest,
+        "arg_count": len(tokens),
+        "argcount": len(tokens),
+    }
+    for index, token in enumerate(tokens[:20], start=1):
+        values[f"arg{index}"] = token
+    return values
+
+
 @dataclass
 class ActionContext:
     """Everything an action can use: the bot, the triggering message, etc."""
@@ -82,6 +112,7 @@ class ActionContext:
             "words": len(content.split()) if content else 0,
             "chars": len(content) if content else 0,
         }
+        data.update(message_arguments(content, self.bot))
         # Function parameters may deliberately shadow the built-in names
         # (for example a parameter called "message").
         data.update(self.extra)
@@ -271,7 +302,7 @@ def play_media(path: str, *, kind: str = "auto", source: str = "auto",
     async def _run(ctx: ActionContext) -> None:
         item = MediaItem(
             ctx.render(path), kind=kind, source=source, volume=volume,
-            duration=duration, position=position, title=ctx.render(title or path),
+            duration=duration, position=ctx.render(position), title=ctx.render(title or path),
         )
         await ctx.bot.media.enqueue(item)
 
@@ -284,7 +315,7 @@ def show_image(url: str, *, duration: float = 5.0, position: str = "center",
     async def _run(ctx: ActionContext) -> None:
         await ctx.bot.overlay.show_media(
             url=ctx.bot.media_url(ctx.render(url)), kind="image",
-            duration=duration, position=position, size=size,
+            duration=duration, position=ctx.render(position), size=size,
         )
 
     return CallbackAction(_run, name="show_image")
@@ -296,7 +327,7 @@ def show_video(url: str, *, duration: float = 0.0, position: str = "center",
     async def _run(ctx: ActionContext) -> None:
         await ctx.bot.media.enqueue(
             MediaItem(ctx.render(url), kind="video", source="overlay",
-                      volume=volume, duration=duration, position=position)
+                      volume=volume, duration=duration, position=ctx.render(position))
         )
 
     return CallbackAction(_run, name="show_video")
@@ -306,7 +337,7 @@ def show_text(text: str, *, duration: float = 4.0, position: str = "bottom",
               style: str = "caption") -> Action:
     async def _run(ctx: ActionContext) -> None:
         await ctx.bot.overlay.show_text(
-            ctx.render(text), duration=duration, position=position, style=style,
+            ctx.render(text), duration=duration, position=ctx.render(position), style=style,
         )
 
     return CallbackAction(_run, name="show_text")

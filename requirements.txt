@@ -4,3 +4,8 @@ PyYAML>=6.0
 
 # OBS Studio control (optional at runtime, but installed by default)
 obsws-python>=1.7
+
+# Native desktop window.  Pinned to a pywebview build that fixes pythonnet on
+# recent .NET releases (Microsoft.Win32.SystemEvents loading and the folder
+# dialog interop).  The wheel is vendored so builds work offline.
+./vendor/pywebview-6.2.2.dev66+gbfa077ba5-py3-none-any.whl

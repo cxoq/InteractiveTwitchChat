@@ -153,27 +153,30 @@ class PartialApplyTest(unittest.TestCase):
     def test_errors_apply_valid_rules_and_remove_deleted_ones(self):
         with tempfile.TemporaryDirectory() as tmp:
             runtime = StudioRuntime(Path(tmp))
-            runtime.session = SimpleNamespace(
-                running=True,
-                bot=SimpleNamespace(rules=_FakeRules()),
-            )
-            compiled = compile_dsl(_bot(), (
-                'when message contains "a"\n'
-                '    say "valid"\n'
-                '\n'
-                'when message contains "b"\n'
-                '    call missing\n'
-            ))
-            self.assertTrue(compiled.has_errors)
-            self.assertTrue(runtime._apply_compiled(compiled))
-            applied = runtime.session.bot.rules.rules
-            self.assertEqual(len(applied), 1)
+            try:
+                runtime.session = SimpleNamespace(
+                    running=True,
+                    bot=SimpleNamespace(rules=_FakeRules()),
+                )
+                compiled = compile_dsl(_bot(), (
+                    'when message contains "a"\n'
+                    '    say "valid"\n'
+                    '\n'
+                    'when message contains "b"\n'
+                    '    call missing\n'
+                ))
+                self.assertTrue(compiled.has_errors)
+                self.assertTrue(runtime._apply_compiled(compiled))
+                applied = runtime.session.bot.rules.rules
+                self.assertEqual(len(applied), 1)
 
-            # Saving an empty/broken program must clear the old rule instead of
-            # leaving it visible on the dashboard.
-            empty = compile_dsl(_bot(), "not a rule\n")
-            runtime._apply_compiled(empty)
-            self.assertEqual(runtime.session.bot.rules.rules, [])
+                # Saving an empty/broken program must clear the old rule
+                # instead of leaving it visible on the dashboard.
+                empty = compile_dsl(_bot(), "not a rule\n")
+                runtime._apply_compiled(empty)
+                self.assertEqual(runtime.session.bot.rules.rules, [])
+            finally:
+                runtime.profile_store.close()
 
 
 if __name__ == "__main__":

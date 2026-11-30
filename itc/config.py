@@ -125,6 +125,9 @@ class TTSConfig:
     voice: str = ""
     rate: int = 0
     max_chars: int = 500
+    # Windows only: "auto" (try SAPI, then OneCore), "sapi" (classic desktop
+    # voices) or "onecore" (modern Windows voices, incl. Turkish "Tolga").
+    engine: str = "auto"
 
 
 @dataclass
@@ -132,6 +135,53 @@ class LoggingConfig:
     level: str = "INFO"
     file: str = ""
     color: bool = True
+
+
+@dataclass
+class BridgeConfig:
+    """Local WebSocket bridge used by browser games and desktop tools."""
+
+    enabled: bool = True
+    host: str = "127.0.0.1"
+    port: int = 8790
+    token: str = ""
+    command_timeout: float = 5.0
+
+    @property
+    def url(self) -> str:
+        return f"ws://{self.host}:{self.port}/ws"
+
+
+@dataclass
+class SpeechConfig:
+    """Local speech-to-text (faster-whisper or Windows SAPI)."""
+
+    enabled: bool = False
+    model: str = "small"
+    device: str = "auto"
+    language: str = ""
+    source: str = "auto"
+    phrase_time_limit: float = 8.0
+
+
+@dataclass
+class EventSubConfig:
+    """Twitch EventSub WebSocket (follows, subs, cheers, raids, stream state)."""
+
+    enabled: bool = False
+    viewer_poll_seconds: float = 60.0
+
+
+@dataclass
+class AIConfig:
+    """Optional AI provider settings.  API keys live in ``ai.json`` / env."""
+
+    enabled: bool = False
+    provider: str = "auto"
+    model: str = ""
+    base_url: str = ""
+    timeout: float = 30.0
+    max_tokens: int = 400
 
 
 @dataclass
@@ -143,6 +193,10 @@ class Config:
     commands: CommandsConfig = field(default_factory=CommandsConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
+    bridge: BridgeConfig = field(default_factory=BridgeConfig)
+    speech: SpeechConfig = field(default_factory=SpeechConfig)
+    eventsub: EventSubConfig = field(default_factory=EventSubConfig)
+    ai: AIConfig = field(default_factory=AIConfig)
     dry_run: bool = False
     base_dir: Path = field(default_factory=Path.cwd)
     media_dir: Path = field(default_factory=lambda: Path.cwd() / "media")
@@ -175,6 +229,10 @@ class Config:
             commands=_build(CommandsConfig, raw.get("commands")),
             tts=_build(TTSConfig, raw.get("tts")),
             logging=_build(LoggingConfig, raw.get("logging")),
+            bridge=_build(BridgeConfig, raw.get("bridge")),
+            speech=_build(SpeechConfig, raw.get("speech")),
+            eventsub=_build(EventSubConfig, raw.get("eventsub")),
+            ai=_build(AIConfig, raw.get("ai")),
             dry_run=_as_bool(raw.get("dry_run", False)),
             base_dir=base,
         )

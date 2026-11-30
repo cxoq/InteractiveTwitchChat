@@ -31,6 +31,13 @@ class ChatMessage:
     is_turbo: bool = False
     timestamp: datetime = field(default_factory=datetime.now)
     emotes: list[dict[str, Any]] = field(default_factory=list)
+    # Where the message came from: "chat" (Twitch IRC), "speech" (local
+    # microphone), "game" (bridge event) or "twitch" (EventSub).  Conditions
+    # that only make sense for one source check this field.
+    source: str = "chat"
+    event_name: str = ""
+    event_value: Any = None
+    event_data: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.display_name:
@@ -101,6 +108,10 @@ class ChatMessage:
             "is_turbo": self.is_turbo,
             "timestamp": self.timestamp,
             "emotes": self.emotes,
+            "source": self.source,
+            "event_name": self.event_name,
+            "event_value": self.event_value,
+            "event_data": dict(self.event_data),
         }
         data.update(overrides)
         return ChatMessage(**data)

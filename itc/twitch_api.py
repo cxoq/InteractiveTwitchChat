@@ -301,6 +301,32 @@ class TwitchAPI:
         )
         return True
 
+    async def get_streams(self, user_login: str) -> dict[str, Any] | None:
+        """Return the live stream info for a channel, or None when offline."""
+        if self.dry_run:
+            return None
+        data = await self._request(
+            "GET", "/streams", params={"user_login": user_login},
+            app_auth=True,
+        )
+        rows = data.get("data", []) if isinstance(data, dict) else []
+        return rows[0] if rows else None
+
+    async def create_eventsub_subscription(
+        self, session_id: str, subscription_type: str, version: str,
+        condition: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Create one EventSub WebSocket subscription for this session."""
+        return await self._request(
+            "POST", "/eventsub/subscriptions",
+            json={
+                "type": subscription_type,
+                "version": version,
+                "condition": condition,
+                "transport": {"method": "websocket", "session_id": session_id},
+            },
+        )
+
     async def shoutout(self, user_login: str, *, broadcaster_id: str = "",
                        moderator_id: str = "") -> bool:
         target = await self.get_user_id(user_login)

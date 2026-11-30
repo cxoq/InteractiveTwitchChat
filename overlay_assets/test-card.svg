@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405" viewBox="0 0 720 405" role="img" aria-label="Overlay test card">
+  <rect width="720" height="405" fill="#1b1f24"/>
+  <rect x="16" y="16" width="688" height="373" rx="12" fill="#23282f" stroke="#3c454f" stroke-width="2"/>
+  <circle cx="360" cy="150" r="54" fill="#2f5d54"/>
+  <path d="M340 150l16 16 30-34" fill="none" stroke="#d7e7e2" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="360" y="248" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="600" fill="#e9edf1">Overlay test card</text>
+  <text x="360" y="286" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="19" fill="#9aa6b2">If you can see this in OBS, the browser source works.</text>
+</svg>

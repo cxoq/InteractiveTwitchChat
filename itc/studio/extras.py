@@ -10,12 +10,14 @@ import asyncio
 import json
 import logging
 import random
+import re
 import textwrap
 from typing import TYPE_CHECKING, Any
 
 from ..actions import Action, ActionContext
 from ..dicts import coerce_value, render_template
 from ..events import ChatMessage
+from ..text import UniqueMessageTracker, count_emoji, sentiment
 from ..triggers import Trigger
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -148,6 +150,234 @@ class LengthTrigger(Trigger):
 
     def __repr__(self) -> str:
         return f"<LengthTrigger {self.minimum}..{self.maximum}>"
+
+
+class EventGameTrigger(Trigger):
+    """Fires for one named event sent by a connected game through the bridge."""
+
+    name = "EventGameTrigger"
+
+    def __init__(self, event_name: str, user: str = "") -> None:
+        self.event_name = event_name.strip().lower()
+        self.user = user.strip().lstrip("@").lower()
+
+    async def check(self, message: ChatMessage) -> bool:
+        if message.source != "game":
+            return False
+        if str(message.event_name).lower() != self.event_name:
+            return False
+        if self.user and message.user_login != self.user:
+            return False
+        return True
+
+    def __repr__(self) -> str:
+        return f"<EventGameTrigger {self.event_name!r} user={self.user!r}>"
+
+
+class SaidWordTrigger(Trigger):
+    """Fires when the microphone (or a pushed phrase) contains one of the words.
+
+    Alternatives are separated with ``|`` or commas and matched as substrings,
+    case-insensitively, so ``"jump|hop"`` reacts to both.
+    """
+
+    name = "SaidWordTrigger"
+
+    def __init__(self, words: str, *, source: str = "speech") -> None:
+        parts = [part.strip().lower()
+                 for part in re.split(r"[|,]", words or "")
+                 if part.strip()]
+        self.phrases = parts
+        self.source = source
+
+    async def check(self, message: ChatMessage) -> bool:
+        if message.source != self.source:
+            return False
+        text = (message.content or "").lower()
+        return any(phrase in text for phrase in self.phrases)
+
+    def __repr__(self) -> str:
+        return f"<SaidWordTrigger {self.phrases!r}>"
+
+
+class ViewerCountTrigger(Trigger):
+    """Compares the current live viewer count (polled from Helix)."""
+
+    name = "ViewerCountTrigger"
+
+    def __init__(self, bot: "InteractiveBot", operator: str, count: int) -> None:
+        self.bot = bot
+        self.operator = operator
+        self.count = int(count)
+
+    async def check(self, message: ChatMessage) -> bool:
+        variables = getattr(self.bot, "vars", {})
+        if "viewer_count" not in variables:
+            return False
+        return _compare(variables["viewer_count"], self.operator,
+                        str(self.count))
+
+    def __repr__(self) -> str:
+        return f"<ViewerCountTrigger {self.operator} {self.count}>"
+
+
+class TwitchEventTrigger(Trigger):
+    """Fires for an EventSub notification (follow, sub, cheer, raid, ...)."""
+
+    name = "TwitchEventTrigger"
+
+    def __init__(self, kind: str, min_value: int = 0) -> None:
+        self.kind = kind.strip().lower()
+        self.min_value = int(min_value or 0)
+
+    async def check(self, message: ChatMessage) -> bool:
+        if message.source != "twitch":
+            return False
+        if str(message.event_name).lower() != self.kind:
+            return False
+        if self.min_value <= 0:
+            return True
+        return _as_number(message.event_value, 0.0) >= self.min_value
+
+    def __repr__(self) -> str:
+        return f"<TwitchEventTrigger {self.kind} min={self.min_value}>"
+
+
+class UniqueMessageTrigger(Trigger):
+    """Fires when the same text was not seen recently."""
+
+    name = "UniqueMessageTrigger"
+
+    def __init__(self, bot: "InteractiveBot", *, window_seconds: float = 300.0,
+                 per_user: bool = False) -> None:
+        self.bot = bot
+        self.window_seconds = window_seconds
+        self.per_user = per_user
+        self._tracker = UniqueMessageTracker(
+            window_seconds=window_seconds, per_user=per_user)
+
+    async def check(self, message: ChatMessage) -> bool:
+        if not str(message.content or "").strip():
+            return False
+        return self._tracker.check(message.content, message.user_login)
+
+    def reset(self) -> None:
+        self._tracker.reset()
+
+    def __repr__(self) -> str:
+        return (f"<UniqueMessageTrigger window={self.window_seconds:g} "
+                f"per_user={self.per_user}>")
+
+
+class EmojiCountTrigger(Trigger):
+    """Compares the number of emoji in the message."""
+
+    name = "EmojiCountTrigger"
+
+    def __init__(self, operator: str, count: int) -> None:
+        self.operator = operator
+        self.count = int(count)
+
+    async def check(self, message: ChatMessage) -> bool:
+        return _compare(count_emoji(message.content), self.operator,
+                        str(self.count))
+
+    def __repr__(self) -> str:
+        return f"<EmojiCountTrigger {self.operator} {self.count}>"
+
+
+class SentimentTrigger(Trigger):
+    """Fires when the message has the requested basic sentiment."""
+
+    name = "SentimentTrigger"
+
+    def __init__(self, label: str = "negative") -> None:
+        label = str(label or "negative").strip().lower()
+        self.label = label if label in ("positive", "negative", "neutral") \
+            else "negative"
+
+    async def check(self, message: ChatMessage) -> bool:
+        text = str(message.content or "")
+        if not text.strip():
+            return False
+        return sentiment(text) == self.label
+
+    def __repr__(self) -> str:
+        return f"<SentimentTrigger {self.label}>"
+
+
+class AIJudgeTrigger(Trigger):
+    """Ask the configured AI a yes/no question about the message.
+
+    This costs a request per message, so pair it with a concrete condition or
+    a cooldown.  Any provider error simply means "no".
+    """
+
+    name = "AIJudgeTrigger"
+
+    def __init__(self, bot: "InteractiveBot", prompt: str,
+                 expected: str = "yes", options: str = "") -> None:
+        self.bot = bot
+        self.prompt = prompt
+        self.expected = str(expected or "yes").strip().lower()
+        self.options = [part.strip() for part in
+                        str(options or "").replace("|", ",").split(",")
+                        if part.strip()]
+
+    def _question(self, message: ChatMessage) -> str:
+        text = self.prompt
+        replacements = {
+            "{message}": message.content,
+            "{content}": message.content,
+            "{user}": message.display_name,
+            "{name}": message.display_name,
+        }
+        for token, value in replacements.items():
+            text = text.replace(token, value)
+        if self.options:
+            answers = ", ".join(self.options)
+            return (
+                f"{text}\n\nMessage from {message.display_name}: "
+                f"{message.content}\nPossible answers: {answers}. "
+                "Answer with exactly one of those words."
+            )
+        return (
+            f"{text}\n\nMessage from {message.display_name}: "
+            f"{message.content}\nAnswer with one word: yes or no."
+        )
+
+    async def check(self, message: ChatMessage) -> bool:
+        if not getattr(self.bot, "ai_enabled", False):
+            return False
+        client = getattr(self.bot, "ai", None)
+        if client is None:
+            return False
+        try:
+            answer = await client.generate(self._question(message),
+                                           max_tokens=8)
+        except Exception as exc:
+            log.warning("AI judge failed: %s", exc)
+            return False
+        cleaned = " ".join(answer.strip().lower().replace("\n", " ").split())
+        if not cleaned:
+            return False
+        expected = self.expected
+        if cleaned == expected:
+            return True
+        # "yes, that is friendly" and "the answer is yes" both count.
+        if cleaned.startswith(expected + " ") or cleaned.startswith(expected + ","):
+            return True
+        if cleaned.startswith("the answer is " + expected) \
+                or cleaned.startswith("answer: " + expected) \
+                or cleaned.startswith("answer is " + expected):
+            return True
+        if not self.options:
+            first = cleaned.split()[0].strip(".,!:;")
+            return first == expected
+        return False
+
+    def __repr__(self) -> str:
+        return f"<AIJudgeTrigger {self.prompt[:30]!r}>"
 
 
 class VariableCompareTrigger(Trigger):
@@ -401,20 +631,184 @@ class RepeatAction(Action):
 
 
 class RandomBranchAction(Action):
-    """Pick one of two action sequences at random."""
+    """Pick one of several action sequences, weighted by percentage.
+
+    ``RandomBranchAction(first, second)`` keeps the old two-branch behaviour
+    (equal chance).  Pass ``branches=[(weight, action), ...]`` for the newer
+    percentage block; weights are relative, so 20/30 behaves like 40/60.
+    Branches whose weight is zero are never selected.
+    """
 
     name = "RandomBranchAction"
 
-    def __init__(self, first: Action | None, second: Action | None,
-                 seed: int | None = None) -> None:
-        self.first = first
-        self.second = second
+    def __init__(self, first: Action | None = None,
+                 second: Action | None = None,
+                 seed: int | None = None,
+                 branches: list[tuple[float, Action | None]] | None = None
+                 ) -> None:
+        if branches is None:
+            branches = [(50.0, first), (50.0, second)]
+        self.branches = [(max(0.0, float(weight)), action)
+                         for weight, action in branches]
+        self.first = self.branches[0][1] if self.branches else None
+        self.second = self.branches[1][1] if len(self.branches) > 1 else None
         self._random = random.Random(seed)
 
+    def _pick(self) -> Action | None:
+        usable = [(weight, action) for weight, action in self.branches
+                  if action is not None and weight > 0]
+        if not usable:
+            usable = [(1.0, action) for _, action in self.branches
+                      if action is not None]
+        if not usable:
+            return None
+        total = sum(weight for weight, _ in usable)
+        pick = self._random.uniform(0, total)
+        upto = 0.0
+        for weight, action in usable:
+            upto += weight
+            if pick <= upto:
+                return action
+        return usable[-1][1]
+
     async def run(self, ctx: ActionContext) -> None:
-        branch = self._random.choice([self.first, self.second])
+        branch = self._pick()
         if branch is not None:
             await branch.run(ctx)
+
+
+def parse_bridge_args(text: str) -> dict[str, Any]:
+    """Parse the argument text of a game-command block.
+
+    ``{"dx": 1}`` becomes that object; ``dx=1, dy=-1`` becomes key/value pairs;
+    anything else is passed as ``{"text": ...}``.  Values are coerced to
+    numbers/booleans where possible.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return {}
+    if raw.startswith("{") and raw.endswith("}"):
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else {"value": parsed}
+        except (ValueError, TypeError):
+            pass
+    args: dict[str, Any] = {}
+    for part in split_call_args(raw):
+        if "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        key = key.strip()
+        if key:
+            args[key] = coerce_value(value.strip())
+    if args:
+        return args
+    return {"text": raw}
+
+
+class GameCommandAction(Action):
+    """Send a command to a connected game (snake, bingo, pixel canvas, ...)."""
+
+    name = "GameCommandAction"
+
+    def __init__(self, command: str, args: str = "") -> None:
+        self.command = command
+        self.args = args
+
+    async def run(self, ctx: ActionContext) -> None:
+        bridge = getattr(ctx.bot, "bridge", None)
+        if bridge is None:
+            log.warning("Game command %r ignored: no bridge available", self.command)
+            return
+        name = ctx.render(self.command)
+        payload = parse_bridge_args(ctx.render(self.args))
+        try:
+            await bridge.send(name, **payload)
+        except Exception as exc:
+            log.warning("Game command %r failed: %s", name, exc)
+
+    def __repr__(self) -> str:
+        return f"<GameCommandAction {self.command!r}>"
+
+
+class AIGenerateAction(Action):
+    """Ask the configured AI to generate text and store the answer."""
+
+    name = "AIGenerateAction"
+
+    def __init__(self, bot: "InteractiveBot", prompt: str,
+                 save_to: str = "", system: str = "") -> None:
+        self.bot = bot
+        self.prompt = prompt
+        self.save_to = save_to.strip()
+        self.system = system
+
+    async def run(self, ctx: ActionContext) -> None:
+        client = getattr(ctx.bot, "ai", None)
+        if not getattr(ctx.bot, "ai_enabled", False) or client is None:
+            log.warning("AI block skipped: enable the AI helper in Settings")
+            return
+        prompt = ctx.render(self.prompt)
+        try:
+            answer = await client.generate(prompt, system=ctx.render(self.system))
+        except Exception as exc:
+            log.warning("AI generation failed: %s", exc)
+            answer = ""
+        if self.save_to:
+            ctx.bot.vars[self.save_to] = answer
+
+    def __repr__(self) -> str:
+        return f"<AIGenerateAction save={self.save_to!r}>"
+
+
+class CanvasDrawAction(Action):
+    """Draw one primitive on the overlay canvas."""
+
+    name = "CanvasDrawAction"
+
+    def __init__(self, shape: str = "pixel", color: str = "#a970ff",
+                 *, x: str = "0", y: str = "0", width: str = "0",
+                 height: str = "0", size: str = "0", text: str = "") -> None:
+        self.shape = str(shape or "pixel").lower()
+        self.color = color
+        self.x = str(x)
+        self.y = str(y)
+        self.width = str(width)
+        self.height = str(height)
+        self.size = str(size)
+        self.text = text
+
+    async def run(self, ctx: ActionContext) -> None:
+        overlay = getattr(ctx.bot, "overlay", None)
+        if overlay is None:
+            return
+        fields = {
+            "x": ctx.render(self.x),
+            "y": ctx.render(self.y),
+            "width": ctx.render(self.width),
+            "height": ctx.render(self.height),
+            "size": ctx.render(self.size),
+            "color": ctx.render(self.color),
+            "text": ctx.render(self.text),
+        }
+        try:
+            await overlay.canvas(self.shape, **fields)
+        except Exception as exc:
+            log.warning("Canvas draw failed: %s", exc)
+
+    def __repr__(self) -> str:
+        return f"<CanvasDrawAction {self.shape}>"
+
+
+class CanvasClearAction(Action):
+    """Wipe the overlay canvas."""
+
+    name = "CanvasClearAction"
+
+    async def run(self, ctx: ActionContext) -> None:
+        overlay = getattr(ctx.bot, "overlay", None)
+        if overlay is not None:
+            await overlay.canvas_clear()
 
 
 class SetVariableAction(Action):

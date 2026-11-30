@@ -1,0 +1,31 @@
+# PyInstaller version resource for InteractiveTwitchChat.exe.
+# Keeping a real company/product/version here makes Windows and antivirus
+# engines treat the binary as a normal application instead of a generic
+# bootloader, and lets the file properties dialog show something useful.
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 0, 0, 0),
+    prodvers=(1, 0, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        u'040904B0',
+        [StringStruct(u'CompanyName', u'InteractiveTwitchChat'),
+         StringStruct(u'FileDescription', u'InteractiveTwitchChat Studio'),
+         StringStruct(u'FileVersion', u'1.0.0.0'),
+         StringStruct(u'InternalName', u'InteractiveTwitchChat'),
+         StringStruct(u'LegalCopyright', u'Local build, not code-signed'),
+         StringStruct(u'OriginalFilename', u'InteractiveTwitchChat.exe'),
+         StringStruct(u'ProductName', u'InteractiveTwitchChat'),
+         StringStruct(u'ProductVersion', u'1.0.0.0')])
+    ]),
+    VarFileInfo([VarStruct(u'Translation', [1033, 1200])])
+  ]
+)

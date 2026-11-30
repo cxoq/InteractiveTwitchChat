@@ -85,6 +85,12 @@ def render_template(template: str, *, message: Any = None,
                     store: "DictStore | None" = None) -> str:
     """Substitute message placeholders in a dictionary key or value."""
     content = getattr(message, "content", "") if message is not None else ""
+    text = str(content or "").strip()
+    rest = text
+    if text.startswith("!"):
+        parts = text.split(None, 1)
+        rest = parts[1] if len(parts) > 1 else ""
+    tokens = rest.split()
     values = _DictValues(
         user=getattr(message, "user_login", "") if message is not None else "",
         name=getattr(message, "display_name", "") if message is not None else "",
@@ -93,7 +99,13 @@ def render_template(template: str, *, message: Any = None,
         message=content,
         words=len(content.split()) if content else 0,
         chars=len(content) if content else 0,
+        args=rest,
+        arguments=rest,
+        arg_count=len(tokens),
+        argcount=len(tokens),
     )
+    for index, token in enumerate(tokens[:20], start=1):
+        values[f"arg{index}"] = token
     values.store = store
     try:
         return str(template).format_map(values)

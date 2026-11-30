@@ -46,6 +46,7 @@
     programMode: "blocks",
     features: null,
     config: null,
+    ai: null,
     media: [],
     presets: [],
     ruleRows: [],
@@ -59,6 +60,8 @@
   var currentPage = "editor";
   var blocklyReady = false;
   var suppressChange = false;
+  var highlightedBlockId = "";
+  var highlightTimer = 0;
   var functionSig = "";
   var toolboxSyncing = false;
   var saveTimer = null;
@@ -314,7 +317,7 @@
 
   function go(page, options) {
     options = options || {};
-    var known = ["editor", "code", "dashboard", "media", "logs", "settings", "help"];
+    var known = ["editor", "code", "dashboard", "media", "logs", "settings", "examples", "help"];
     if (known.indexOf(page) === -1) page = "editor";
     currentPage = page;
     $$(".nav-item").forEach(function (button) {
@@ -344,7 +347,7 @@
 
   function pageFromHash() {
     var match = /^#\/?([a-z]+)/i.exec(location.hash || "");
-    if (match && ["editor", "code", "dashboard", "media", "logs", "settings", "help"]
+    if (match && ["editor", "code", "dashboard", "media", "logs", "settings", "examples", "help"]
       .indexOf(match[1]) !== -1) {
       return match[1];
     }
@@ -443,6 +446,7 @@
     if (!ws || !ITC.readFunctions) return;
     var list = ITC.readFunctions(ws);
     var sig = list.map(function (fn) { return fn.signature; }).join("|");
+    if (ITC.readVariables) sig += "#" + ITC.readVariables(ws).join("|");
     ITC.functions = list;
     ITC.updateCallHints(ws);
     if (sig === functionSig && !force) return;
@@ -463,6 +467,7 @@
       type === "selected" || type === "click" || type === "drag") {
       return;
     }
+    clearBlockHighlight();
     syncFunctions(workspace(), false);
     txtSaveState("unsaved");
     scheduleSave();
@@ -606,10 +611,25 @@
     if (!blocklyReady) return;
     setTimeout(function () {
       try {
-        workspace().highlightBlock(blockId);
-        workspace().centerOnBlock(blockId);
+        var ws = workspace();
+        ws.highlightBlock(blockId);
+        ws.centerOnBlock(blockId);
+        highlightedBlockId = blockId;
+        if (highlightTimer) clearTimeout(highlightTimer);
+        highlightTimer = setTimeout(clearBlockHighlight, 2600);
       } catch (e) { /* ignore */ }
     }, 30);
+  }
+
+  function clearBlockHighlight() {
+    if (!highlightedBlockId) return;
+    highlightedBlockId = "";
+    if (highlightTimer) {
+      clearTimeout(highlightTimer);
+      highlightTimer = 0;
+    }
+    if (!blocklyReady) return;
+    try { workspace().highlightBlock(null); } catch (e) { /* ignore */ }
   }
 
   function applyIssuesCollapse() {
@@ -1446,7 +1466,19 @@
       S.ui.language = state.ui.language || S.ui.language;
       S.ui.theme = state.ui.theme || S.ui.theme;
     }
-    if (state.config) S.summary = state.config;
+    if (state.config) {
+      S.summary = state.config;
+      if (state.config.overlayUrl) S.overlayUrl = state.config.overlayUrl;
+      var overlayHint = $("#overlay-test-url");
+      if (overlayHint && S.overlayUrl && !overlayHint.getAttribute("data-shown")) {
+        overlayHint.textContent = t("dash.overlayUrl", { url: S.overlayUrl });
+        overlayHint.setAttribute("data-shown", "1");
+      }
+    }
+    if (state.ai) {
+      S.ai = state.ai;
+      renderAgent(state.ai);
+    }
     if (state.features) S.features = state.features;
     if (state.program) {
       S.program = state.program;
@@ -1930,7 +1962,8 @@
     bot: "logo",
     notice: "info",
     error: "alert",
-    media: "media"
+    media: "media",
+    mod: "shield"
   };
 
   function feedKind(entry) {
@@ -1940,6 +1973,7 @@
     if (type === "error") return "error";
     if (type === "notice") return "notice";
     if (type === "media") return "media";
+    if (type === "moderation") return "mod";
     return "bot";
   }
 
@@ -1948,6 +1982,7 @@
     if (feedFilter === "chat") return kind === "chat";
     if (feedFilter === "rule") return kind === "rule";
     if (feedFilter === "error") return kind === "error";
+    if (feedFilter === "mod") return kind === "mod";
     if (feedFilter === "bot") return kind === "bot" || kind === "notice" || kind === "media";
     return true;
   }
@@ -1957,8 +1992,22 @@
     if (kind === "rule") return t("filter.rules");
     if (kind === "error") return t("filter.errors");
     if (kind === "media") return t("nav.media");
+    if (kind === "mod") return t("filter.mod");
     if (kind === "notice") return t("nav.dashboard");
     return t("filter.bot");
+  }
+
+  function moderationText(entry) {
+    var action = entry.action || "action";
+    var key = "feed.mod." + action;
+    var text = ITC.has(key) ? t(key, {
+      user: entry.user || "?",
+      seconds: entry.duration || 0,
+      text: entry.text || ""
+    }) : (action + " " + (entry.user || ""));
+    if (entry.dry_run) text += " " + t("feed.mod.dryRun");
+    if (entry.ok === false) text += " " + t("feed.mod.failed");
+    return text;
   }
 
   function addFeed(entry, options) {
@@ -2009,6 +2058,8 @@
         text.appendChild(document.createTextNode(" · " + (entry.user || "") +
           (entry.text ? ": " + entry.text : "")));
       }
+    } else if (kind === "mod") {
+      text.textContent = moderationText(entry);
     } else {
       text.textContent = entry.text || "";
     }
@@ -2169,6 +2220,110 @@
     });
   }
 
+  function apiError(err) {
+    return (err && err.data && err.data.error) || (err && err.message) ||
+      t("toast.unknownError");
+  }
+
+  function openOverlay() {
+    api("/api/open", { method: "POST", body: { target: "overlay" } })
+      .then(function (data) {
+        var hint = $("#overlay-test-url");
+        if (hint && data.url) {
+          hint.textContent = t("dash.overlayUrl", { url: data.url });
+        }
+        toast(t("dash.overlayOpened", { url: data.url || "" }), "success");
+      })
+      .catch(function (err) {
+        toast(t("dash.overlayFailed", { error: apiError(err) }), "error");
+      });
+  }
+
+  function sendTestMessage() {
+    var area = $("#test-text");
+    var text = area ? area.value.trim() : "";
+    if (!text) {
+      if (area) area.focus();
+      return;
+    }
+    var button = $("#btn-send-test");
+    var result = $("#test-result");
+    if (button) button.disabled = true;
+    api("/api/simulate/message", {
+      method: "POST",
+      body: {
+        text: text,
+        user: $("#test-user") ? $("#test-user").value : "test_viewer",
+        role: $("#test-role") ? $("#test-role").value : "viewer"
+      }
+    }).then(function (data) {
+      if (result) {
+        result.hidden = false;
+        result.textContent = t("dash.testSent", { user: data.user, text: data.text });
+      }
+      if (area) area.value = "";
+    }).catch(function (err) {
+      if (result) {
+        result.hidden = false;
+        result.textContent = apiError(err);
+      }
+      toast(apiError(err), "error");
+    }).then(function () {
+      if (button) button.disabled = false;
+    });
+  }
+
+  function runOverlayTest(kind) {
+    var body = { kind: kind };
+    if (kind === "alert") body.text = t("dash.overlaySampleAlert");
+    if (kind === "text") body.text = t("dash.overlaySampleText");
+    if (kind === "video") {
+      var select = $("#test-media-select");
+      body.path = select ? select.value : "";
+      if (!body.path) {
+        toast(t("dash.pickVideo"), "warning");
+        return;
+      }
+    }
+    api("/api/overlay/test", { method: "POST", body: body })
+      .then(function (data) {
+        var hint = $("#overlay-test-url");
+        if (hint && data.clients === 0) {
+          hint.textContent = t("dash.overlayNoClient", { url: S.overlayUrl || "" });
+        }
+        toast(data.clients ? t("dash.overlaySent") : t("dash.overlayQueued"),
+          data.clients ? "success" : "warning");
+      })
+      .catch(function (err) {
+        toast(t("dash.overlayFailed", { error: apiError(err) }), "error");
+      });
+  }
+
+  function testObsConnection() {
+    var out = $("#obs-test-result");
+    var button = $("#btn-test-obs");
+    if (button) button.disabled = true;
+    if (out) {
+      out.hidden = false;
+      out.textContent = t("dash.obsTesting");
+    }
+    api("/api/obs/test", { method: "POST", body: {} })
+      .then(function (data) {
+        if (out) {
+          out.textContent = data.scene
+            ? t("dash.obsOk", { scene: data.scene })
+            : t("dash.obsOkNoScene");
+        }
+        toast(data.scene ? t("dash.obsOk", { scene: data.scene })
+                         : t("dash.obsOkNoScene"), "success");
+      }).catch(function (err) {
+        if (out) out.textContent = t("dash.obsFailed", { error: apiError(err) });
+        toast(t("dash.obsFailed", { error: apiError(err) }), "error");
+      }).then(function () {
+        if (button) button.disabled = false;
+      });
+  }
+
   /* ------------------------------------------------------------------
      Media
      ------------------------------------------------------------------ */
@@ -2191,6 +2346,26 @@
     if (empty) empty.hidden = S.media.length > 0;
     var count = $("#media-count");
     if (count) count.textContent = ITC.plural(S.media.length, "media.count", "media.count");
+    populateTestMedia();
+  }
+
+  function populateTestMedia() {
+    var select = $("#test-media-select");
+    if (!select) return;
+    var current = select.value;
+    clear(select);
+    var none = document.createElement("option");
+    none.value = "";
+    none.textContent = t("dash.testNoMedia");
+    select.appendChild(none);
+    S.media.forEach(function (item) {
+      if (item.kind !== "video" && item.kind !== "image") return;
+      var option = document.createElement("option");
+      option.value = item.path;
+      option.textContent = item.name + " (" + t("media.kind." + item.kind) + ")";
+      select.appendChild(option);
+    });
+    if (current) select.value = current;
   }
 
   function buildMediaCard(item) {
@@ -2371,9 +2546,37 @@
     ] },
     { key: "tts", fields: [
       { k: "enabled", type: "bool" },
+      { k: "engine", type: "select", options: ["auto", "sapi", "onecore"] },
       { k: "voice", type: "text" },
       { k: "rate", type: "number", step: 1 },
       { k: "max_chars", type: "number", step: 10 }
+    ] },
+    { key: "bridge", fields: [
+      { k: "enabled", type: "bool" },
+      { k: "host", type: "text" },
+      { k: "port", type: "number", step: 1 },
+      { k: "token", type: "password" },
+      { k: "command_timeout", type: "number", step: 1 }
+    ] },
+    { key: "speech", fields: [
+      { k: "enabled", type: "bool" },
+      { k: "source", type: "select", options: ["auto", "whisper", "sapi"] },
+      { k: "model", type: "text" },
+      { k: "device", type: "select", options: ["auto", "cpu", "cuda"] },
+      { k: "language", type: "text" },
+      { k: "phrase_time_limit", type: "number", step: 1 }
+    ] },
+    { key: "eventsub", fields: [
+      { k: "enabled", type: "bool" },
+      { k: "viewer_poll_seconds", type: "number", step: 5 }
+    ] },
+    { key: "ai", fields: [
+      { k: "enabled", type: "bool" },
+      { k: "provider", type: "select", options: ["auto", "openai", "anthropic", "ollama"] },
+      { k: "model", type: "text" },
+      { k: "base_url", type: "text" },
+      { k: "timeout", type: "number", step: 1 },
+      { k: "max_tokens", type: "number", step: 10 }
     ] },
     { key: "logging", fields: [
       { k: "level", type: "select", options: LEVEL_OPTIONS },
@@ -2577,6 +2780,276 @@
   /* ------------------------------------------------------------------
      Help
      ------------------------------------------------------------------ */
+  function blockTitleIfAny(entry) {
+    return ITC.catalogTitle(entry);
+  }
+
+  function helpCategory(entry) {
+    return t("help.category." + entry.category);
+  }
+
+  function blockUseCases(entry) {
+    if (ITC.blockHelp && ITC.blockHelp[entry.type] &&
+        ITC.blockHelp[entry.type].uses) {
+      var custom = ITC.blockHelp[entry.type].uses[ITC.lang] ||
+        ITC.blockHelp[entry.type].uses.en;
+      if (custom && custom.length) return custom;
+    }
+    var common = {
+      en: {
+        rules: [
+          "Start a new automation — every rule begins with this block.",
+          "Give it a clear name so the rule is easy to find in the editor.",
+          "Attach a condition in “when” and chain actions in “do”."
+        ],
+        conditions: [
+          "Place it in the “when” socket of a rule.",
+          "Combine it with and / or / not to narrow the moment.",
+          "Use it inside an if block when only part of a rule needs it."
+        ],
+        chat: [
+          "Put it in the “do” section of a rule.",
+          "Use {name} and {content} to personalise the message.",
+          "Add a cooldown to a rule that could otherwise spam chat."
+        ],
+        moderation: [
+          "Put it in the “do” section of a rule that detects unwanted chat.",
+          "Combine it with a delete or timeout action for repeat offenders.",
+          "Test it with the Test dialog before it touches a real viewer."
+        ],
+        overlay: [
+          "Put it in the “do” section of a rule.",
+          "Keep the overlay open in OBS or in a browser to see the result.",
+          "Use media names exactly as they appear on the Media page."
+        ],
+        obs: [
+          "Put it in the “do” section of a rule.",
+          "Enable OBS WebSocket in Settings and use exact scene/source names.",
+          "Keep stream-changing actions admin-only."
+        ],
+        games: [
+          "Put it in the “do” section of a rule.",
+          "Gate start and draw actions with a “for admins” command.",
+          "Announce the entry keyword so chat knows what to type."
+        ],
+        variables: [
+          "Put it in the “do” section of a rule.",
+          "Read the stored value later with a variable condition or {variable}.",
+          "Reset counters at the start of a new stream when needed."
+        ],
+        control: [
+          "Put it in the “do” section; its contents are indented one level.",
+          "Nest actions inside its body to run them conditionally or repeatedly.",
+          "Use if/else for two outcomes; repeat for a fixed number of rounds."
+        ],
+        advanced: [
+          "Put it in the “do” section of a rule.",
+          "Use it when the built-in actions need a lower-level tool.",
+          "Check the Logs page if the action reports a failure."
+        ]
+      },
+      tr: {
+        rules: [
+          "Yeni bir otomasyon başlatın — her kural bu blokla başlar.",
+          "Editörde kolay bulunması için ona açık bir ad verin.",
+          "“koşul” tarafına bir koşul, “yap” tarafına eylemler ekleyin."
+        ],
+        conditions: [
+          "Kuralın “koşul” yuvasına yerleştirin.",
+          "Anı daraltmak için and / or / not ile birleştirin.",
+          "Kuralın yalnızca bir bölümünde gerekiyorsa if bloğu içinde kullanın."
+        ],
+        chat: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Mesajı kişiselleştirmek için {name} ve {content} kullanın.",
+          "Sohbeti spam'leyebilecek bir kurala bekleme süresi ekleyin."
+        ],
+        moderation: [
+          "İstenmeyen sohbeti yakalayan kuralın “yap” bölümüne koyun.",
+          "Tekrar edenler için silme veya susturma eylemiyle birleştirin.",
+          "Gerçek bir izleyiciye dokunmadan önce Test penceresinde deneyin."
+        ],
+        overlay: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Sonucu görmek için kaplamayı OBS'te veya tarayıcıda açık tutun.",
+          "Medya adlarını Medya sayfasındakiyle tam aynı yazın."
+        ],
+        obs: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Ayarlar'dan OBS WebSocket'i açın ve sahne/kaynak adlarını tam yazın.",
+          "Yayını değiştiren eylemleri yalnızca yöneticilere açık tutun."
+        ],
+        games: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Başlatma ve çekme eylemlerini “for admins” komutuyla koruyun.",
+          "Sohbetin ne yazacağını bilmesi için katılım kelimesini duyurun."
+        ],
+        variables: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Saklanan değeri sonra değişken koşulu veya {variable} ile okuyun.",
+          "Gerekirse yeni yayın başında sayaçları sıfırlayın."
+        ],
+        control: [
+          "Kuralın “yap” bölümüne koyun; içeriği bir kademe girintilidir.",
+          "Eylemleri koşullu veya tekrarlı çalıştırmak için gövdesine yerleştirin.",
+          "İki sonuç için if/else, belirli tur sayısı için repeat kullanın."
+        ],
+        advanced: [
+          "Kuralın “yap” bölümüne koyun.",
+          "Yerleşik eylemler daha alt seviye bir araca ihtiyaç duyduğunda kullanın.",
+          "Eylem başarısız olursa Kayıtlar sayfasına bakın."
+        ]
+      }
+    };
+    return (common[ITC.lang] || common.en)[entry.category] ||
+      (common[ITC.lang] || common.en).advanced;
+  }
+
+  function blockNote(entry) {
+    var custom = ITC.blockHelp && ITC.blockHelp[entry.type];
+    if (custom && custom.note) {
+      return custom.note[ITC.lang] || custom.note.en;
+    }
+    var notes = {
+      en: {
+        rules: "A rule needs at least one action in “do”. A condition is optional; without one the rule matches every message.",
+        conditions: "Conditions only decide when a rule may run. They never change chat by themselves.",
+        chat: "Messages are sent as the bot account, so make sure it has permission to chat in your channel.",
+        moderation: "Moderation actions affect real viewers. Use dry-run mode or the Test dialog while you are learning.",
+        overlay: "The overlay is a browser source. If nothing appears, check that the overlay page is connected.",
+        obs: "OBS actions fail quietly when OBS is not connected; the Logs page shows the reason.",
+        games: "Only one giveaway and one poll run at a time.",
+        variables: "Variable names are case-sensitive. Keep them short and consistent across rules.",
+        control: "Actions inside the body run only when the block allows it.",
+        advanced: "Advanced blocks can reach outside the app. Read the tooltip before enabling them."
+      },
+      tr: {
+        rules: "Bir kuralın “yap” bölümünde en az bir eylem olmalı. Koşul isteğe bağlıdır; yoksa kural her mesajla eşleşir.",
+        conditions: "Koşullar yalnızca kuralın ne zaman çalışacağını belirler. Tek başlarına sohbeti değiştirmezler.",
+        chat: "Mesajlar bot hesabı üzerinden gönderilir; hesabın kanalınızda sohbet izni olduğundan emin olun.",
+        moderation: "Moderasyon eylemleri gerçek izleyicileri etkiler. Öğrenirken kuru çalışma veya Test penceresini kullanın.",
+        overlay: "Kaplama bir tarayıcı kaynağıdır. Hiçbir şey görünmüyorsa kaplama sayfasının bağlı olduğunu kontrol edin.",
+        obs: "OBS bağlı değilse OBS eylemleri sessizce başarısız olur; nedeni Kayıtlar sayfasında görünür.",
+        games: "Aynı anda yalnızca bir çekiliş ve bir anket çalışır.",
+        variables: "Değişken adları büyük/küçük harfe duyarlıdır. Kısa ve kurallar arasında tutarlı tutun.",
+        control: "Gövde içindeki eylemler yalnızca blok izin verdiğinde çalışır.",
+        advanced: "Gelişmiş bloklar uygulama dışına erişebilir. Açmadan önce ipucunu okuyun."
+      }
+    };
+    return (notes[ITC.lang] || notes.en)[entry.category] ||
+      (notes[ITC.lang] || notes.en).advanced;
+  }
+
+  function helpDiagram(entry) {
+    var wrap = el("div", "bh-diagram");
+    var category = entry.category;
+    var made = { rule: false, condition: false, action: false };
+
+    function node(label, cls, isThis) {
+      var n = el("span", "bh-node " + cls + (isThis ? " is-this" : ""), label);
+      return n;
+    }
+    function line(children, indent) {
+      var row = el("div", "bh-line" + (indent ? " is-indent" : ""));
+      children.forEach(function (child) { if (child) row.appendChild(child); });
+      wrap.appendChild(row);
+      return row;
+    }
+    var arrow = function () { return el("span", "bh-arrow", "›"); };
+
+    if (category === "rules") {
+      line([node(t("help.popup.rule"), "is-rule", true)]);
+      line([arrow(), node(t("help.popup.when"), "is-dim"),
+        node(t("help.popup.conditions"), "is-condition"),
+        arrow(), node(t("help.popup.do"), "is-dim"),
+        node(t("help.popup.actions"), "is-action")], true);
+      return wrap;
+    }
+    if (entry.type === "act_call_function") {
+      line([node(t("help.popup.do"), "is-dim"), arrow(),
+        node(blockTitleIfAny(entry), "is-action", true)]);
+      return wrap;
+    }
+    if (category === "conditions") {
+      line([node(t("help.popup.rule"), "is-rule")]);
+      line([arrow(), node(t("help.popup.when"), "is-dim"),
+        node(blockTitleIfAny(entry), "is-condition", true)], true);
+      line([arrow(), node(t("help.popup.do"), "is-dim"),
+        node(t("help.popup.actions"), "is-action")], true);
+      return wrap;
+    }
+    line([node(t("help.popup.rule"), "is-rule")]);
+    line([arrow(), node(t("help.popup.when"), "is-dim"),
+      node(t("help.popup.conditions"), "is-condition")], true);
+    line([arrow(), node(t("help.popup.do"), "is-dim"),
+      node(blockTitleIfAny(entry), "is-action", true)], true);
+    if (category === "control") {
+      line([arrow(), node(t("help.popup.actions"), "is-action")], true);
+    }
+    return wrap;
+  }
+
+  function openBlockHelp(entry) {
+    var body = document.createDocumentFragment();
+    var head = el("div", "bh-head");
+    var badge = el("span", "bh-badge");
+    var dot = el("span", "bh-dot");
+    dot.style.background = ITC.blockColours[entry.category] || "#646b77";
+    badge.appendChild(dot);
+    badge.appendChild(document.createTextNode(helpCategory(entry)));
+    head.appendChild(badge);
+    head.appendChild(el("span", "bh-type", entry.type));
+    body.appendChild(head);
+
+    var what = el("section", "bh-section");
+    what.appendChild(el("h3", "", t("help.popup.what")));
+    what.appendChild(el("p", "", t("tip." + entry.type)));
+    body.appendChild(what);
+
+    var where = el("section", "bh-section");
+    where.appendChild(el("h3", "", t("help.popup.where")));
+    where.appendChild(helpDiagram(entry));
+    body.appendChild(where);
+
+    var uses = el("section", "bh-section");
+    uses.appendChild(el("h3", "", t("help.popup.uses")));
+    var list = el("ul");
+    blockUseCases(entry).forEach(function (text) {
+      list.appendChild(el("li", "", text));
+    });
+    uses.appendChild(list);
+    body.appendChild(uses);
+
+    var note = el("section", "bh-section");
+    note.appendChild(el("h3", "", t("help.popup.notes")));
+    note.appendChild(el("p", "", blockNote(entry)));
+    body.appendChild(note);
+
+    openModal({
+      title: blockTitleIfAny(entry),
+      body: body,
+      actions: [
+        {
+          label: t("help.popup.openEditor"), kind: "primary",
+          onClick: function () {
+            go("editor");
+            var ws = workspace();
+            if (ws && entry.category !== "advanced") {
+              try {
+                var block = ws.newBlock(entry.type);
+                block.initSvg();
+                block.render();
+                block.moveBy(60, 60);
+                if (block.select) block.select();
+              } catch (e) { /* type may need a parent */ }
+            }
+          }
+        },
+        { label: t("action.close"), kind: "" }
+      ]
+    });
+  }
+
   function buildHelp() {
     var host = $("#help-blocks");
     if (!host || !ITC.blockCatalog) return;
@@ -2596,6 +3069,16 @@
         card.setAttribute("data-search",
           (entry.type + " " + ITC.catalogTitle(entry) + " " +
             t("tip." + entry.type)).toLowerCase());
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("aria-label", ITC.catalogTitle(entry));
+        card.addEventListener("click", function () { openBlockHelp(entry); });
+        card.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openBlockHelp(entry);
+          }
+        });
         var head = el("div", "help-card-head");
         var swatch = el("span", "help-swatch");
         swatch.style.background = ITC.blockColours[category] || "#646b77";
@@ -2603,6 +3086,7 @@
         head.appendChild(el("h4", "", ITC.catalogTitle(entry)));
         card.appendChild(head);
         card.appendChild(el("p", "", t("tip." + entry.type)));
+        card.appendChild(el("span", "help-more", t("help.popup.uses") + " ›"));
         grid.appendChild(card);
       });
       section.appendChild(grid);
@@ -2635,8 +3119,496 @@
   }
 
   /* ------------------------------------------------------------------
+     Examples
+     ------------------------------------------------------------------ */
+  var EXAMPLE_CAT_COLOURS = {
+    welcome: "#3d7fd0", commands: "#3f8f62", moderation: "#b9545c",
+    games: "#8a58c0", media: "#c1853a", variables: "#2f8f8f",
+    events: "#7b63b8", obs: "#c06a3a", gamebridge: "#4a7fb5", ai: "#a458b0"
+  };
+
+  function exampleCategoryName(cat) {
+    var entry = ITC.exampleCategories && ITC.exampleCategories[cat];
+    if (!entry) return cat;
+    return entry[ITC.lang] || entry.en;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = el("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(area);
+      if (ok) resolve(); else reject(new Error("copy failed"));
+    });
+  }
+
+  function loadExampleIntoEditor(entry) {
+    go("code");
+    var apply = function () {
+      var area = $("#code-editor");
+      if (!area) return;
+      var existing = area.value.replace(/\s+$/, "");
+      var addition = String(entry.code || "").trim();
+      // Append below whatever is already there instead of replacing the
+      // user's program.  Two blank lines keep rules visually separate.
+      area.value = existing
+        ? existing + "\n\n" + addition + "\n"
+        : addition + "\n";
+      var end = area.value.length;
+      area.focus();
+      try { area.setSelectionRange(end, end); } catch (e) { /* ignore */ }
+      codeDirty = true;
+      codeStatus("unsaved");
+      syncCodeGutter();
+      renderCodeIssues([], 0);
+      toast(t("examples.appended"), "success");
+    };
+    if (S.booted && !codeLoaded) {
+      loadCode().then(apply).catch(apply);
+    } else {
+      apply();
+    }
+  }
+
+  var EXAMPLE_BLOCK_COLOURS = {
+    when: "#4d8b82", every: "#4d8b82", randomly: "#4d8b82", chance: "#4d8b82",
+    if: "#557396", else: "#557396", repeat: "#557396", function: "#5b7f6a",
+    call: "#5b7f6a", run: "#5b7f6a",
+    reply: "#5568a8", say: "#5568a8", send: "#5568a8", announce: "#5568a8",
+    shoutout: "#5568a8",
+    delete: "#9c6470", timeout: "#9c6470", ban: "#9c6470", unban: "#9c6470",
+    show: "#548266", play: "#548266", speak: "#548266", clear: "#548266",
+    stop: "#548266",
+    switch: "#74649e", set: "#a2704c", change: "#a2704c", add: "#a2704c",
+    increase: "#a2704c", decrease: "#a2704c",
+    start: "#a0804c", draw: "#a0804c", end: "#a0804c", cancel: "#a0804c",
+    wait: "#646b77", log: "#646b77", ask: "#6e5f9e"
+  };
+
+  /* A compact visual "block view" of a code template: every line becomes a
+     coloured row, and indentation becomes nesting. It mirrors what the same
+     rule looks like in the Blocks editor without loading a second workspace. */
+  function exampleBlockView(entry) {
+    var wrap = el("div", "example-blocks");
+    String(entry.code || "").split("\n").forEach(function (raw) {
+      var line = raw.replace(/\s+$/, "");
+      var text = line.trim();
+      if (!text || text.charAt(0) === "#") return;
+      var indent = line.length - line.replace(/^\s+/, "").length;
+      var first = text.split(/\s+/)[0].toLowerCase();
+      var colour = EXAMPLE_BLOCK_COLOURS[first] || "#646b77";
+      var row = el("div", "example-block-row");
+      row.style.paddingLeft = Math.min(indent, 12) * 3 + "px";
+      var chip = el("div", "example-block");
+      chip.style.borderLeftColor = colour;
+      chip.appendChild(el("span", "example-block-keyword", first));
+      chip.appendChild(el("span", "example-block-text",
+        text.slice(first.length)));
+      row.appendChild(chip);
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+
+  function loadExampleBlocks(entry) {
+    return apiAllowError("/api/dsl/blocks", { source: entry.code })
+      .then(function (data) {
+        return data && data.workspace ? data.workspace : null;
+      })
+      .catch(function () { return null; });
+  }
+
+  function renderExampleBlockly(host, entry, details) {
+    if (details.__itcBlockState === "ready" ||
+        details.__itcBlockState === "loading") return;
+    details.__itcBlockState = "loading";
+    var loading = el("p", "example-block-loading", t("examples.blockLoading"));
+    host.appendChild(loading);
+    loadExampleBlocks(entry).then(function (workspaceData) {
+      loading.remove();
+      var roots = workspaceData &&
+        workspaceData.blocks && workspaceData.blocks.blocks;
+      if (!roots || !roots.length || !window.Blockly) {
+        details.__itcBlockState = "fallback";
+        host.appendChild(exampleBlockView(entry));
+        return;
+      }
+      var div = el("div", "example-blockly");
+      host.appendChild(div);
+      try {
+        var ws = window.Blockly.inject(div, {
+          readOnly: true,
+          renderer: "zelos",
+          theme: ITC.themeFor(S.ui.theme),
+          grid: gridOptions(S.ui.theme),
+          zoom: {
+            controls: true, wheel: true, startScale: 0.8,
+            minScale: 0.25, maxScale: 1.4
+          },
+          move: { scrollbars: true, drag: true, wheel: true },
+          media: "vendor/blockly/media/",
+          sounds: false
+        });
+        window.Blockly.serialization.workspaces.load(workspaceData, ws);
+        if (ITC.updateCallHints) ITC.updateCallHints(ws);
+        details.__itcBlockWorkspace = ws;
+        details.__itcBlockState = "ready";
+        setTimeout(function () {
+          try { window.Blockly.svgResize(ws); } catch (e) { /* ignore */ }
+        }, 30);
+      } catch (err) {
+        if (window.console) console.error("Could not show the example blocks", err);
+        div.remove();
+        details.__itcBlockState = "fallback";
+        host.appendChild(exampleBlockView(entry));
+      }
+    });
+  }
+
+  function appendBlocksToEditor(incoming, messageKey) {
+    if (!incoming.length) {
+      toast(t("agent.noBlocks"), "warning");
+      return;
+    }
+    var attempts = 0;
+    function apply() {
+      var ws = workspace();
+      if (!ws) {
+        go("editor");
+        attempts += 1;
+        if (attempts < 40) setTimeout(apply, 150);
+        return;
+      }
+      var snapshot = null;
+      try { snapshot = window.Blockly.serialization.workspaces.save(ws); }
+      catch (e) { snapshot = null; }
+      if (!snapshot) snapshot = {};
+      if (!snapshot.blocks) snapshot.blocks = { languageVersion: 0, blocks: [] };
+      if (!snapshot.blocks.blocks) snapshot.blocks.blocks = [];
+      var topY = 40;
+      snapshot.blocks.blocks.forEach(function (block) {
+        var y = Number(block && block.y);
+        if (isFinite(y) && y >= topY) topY = y + 280;
+      });
+      incoming.forEach(function (block, index) {
+        var copy = JSON.parse(JSON.stringify(block));
+        copy.x = 40;
+        copy.y = topY + index * 280;
+        snapshot.blocks.blocks.push(copy);
+      });
+      suppressChange = true;
+      try {
+        window.Blockly.serialization.workspaces.load(snapshot, ws);
+      } catch (err) {
+        if (window.console) console.error("Could not add the example blocks", err);
+        toast(t("toast.loadFailed"), "error");
+      }
+      suppressChange = false;
+      syncFunctions(ws, true);
+      go("editor");
+      saveProgram(true);
+      toast(t(messageKey), "success");
+    }
+    apply();
+  }
+
+  function useExampleBlocks(entry, details, button) {
+    var apply = function (data) {
+      var roots = data && data.blocks && data.blocks.blocks;
+      if (!roots || !roots.length) {
+        toast(t("examples.blocksFailed"), "error");
+        return;
+      }
+      appendBlocksToEditor(roots, "examples.blocksUsed");
+    };
+    if (details.__itcBlockData) {
+      apply(details.__itcBlockData);
+      return;
+    }
+    if (button) button.disabled = true;
+    loadExampleBlocks(entry).then(function (data) {
+      if (button) button.disabled = false;
+      if (data) details.__itcBlockData = data;
+      apply(data);
+    });
+  }
+
+  function buildExamples() {
+    var host = $("#examples-list");
+    if (!host || !ITC.exampleTemplates) return;
+    clear(host);
+    var templates = ITC.exampleTemplates;
+
+    templates.forEach(function (entry) {
+      var details = document.createElement("details");
+      details.className = "example-item";
+      details.setAttribute("data-search",
+        (entry.code + " " + entry.id + " " +
+          exampleCategoryName(entry.cat) + " " +
+          (entry.title[ITC.lang] || entry.title.en) + " " +
+          (entry.desc[ITC.lang] || entry.desc.en)).toLowerCase());
+
+      var summary = document.createElement("summary");
+      var dot = el("span", "example-cat-dot");
+      dot.style.background = EXAMPLE_CAT_COLOURS[entry.cat] || "#646b77";
+      summary.appendChild(dot);
+      summary.appendChild(el("span", "example-title",
+        entry.title[ITC.lang] || entry.title.en));
+      summary.appendChild(el("span", "example-cat", exampleCategoryName(entry.cat)));
+      summary.appendChild(el("span", "example-arrow", "▶"));
+      details.appendChild(summary);
+
+      var body = el("div", "example-body");
+      body.appendChild(el("p", "example-desc", entry.desc[ITC.lang] || entry.desc.en));
+
+      body.appendChild(el("h4", "example-label", t("examples.codeView")));
+      var pre = el("pre", "example-code");
+      var codeEl = document.createElement("code");
+      codeEl.innerHTML = highlightCodeHtml(entry.code);
+      pre.appendChild(codeEl);
+      body.appendChild(pre);
+
+      body.appendChild(el("h4", "example-label", t("examples.blockView")));
+      var blockHost = el("div", "example-block-host");
+      body.appendChild(blockHost);
+
+      details.addEventListener("toggle", function () {
+        if (!details.open) return;
+        renderExampleBlockly(blockHost, entry, details);
+      });
+
+      var actions = el("div", "example-actions");
+      var use = el("button", "btn btn-primary btn-sm", t("examples.use"));
+      use.type = "button";
+      use.addEventListener("click", function () { loadExampleIntoEditor(entry); });
+      var useBlocks = el("button", "btn btn-ghost btn-sm",
+        t("examples.useBlocks"));
+      useBlocks.type = "button";
+      useBlocks.addEventListener("click", function () {
+        useExampleBlocks(entry, details, useBlocks);
+      });
+      var copy = el("button", "btn btn-ghost btn-sm", t("examples.copy"));
+      copy.type = "button";
+      copy.addEventListener("click", function () {
+        copyText(entry.code).then(function () {
+          toast(t("examples.copied"), "success");
+        }).catch(function () {
+          toast(t("examples.copyFailed"), "error");
+        });
+      });
+      actions.appendChild(use);
+      actions.appendChild(useBlocks);
+      actions.appendChild(copy);
+      body.appendChild(actions);
+      details.appendChild(body);
+      host.appendChild(details);
+    });
+
+    var search = $("#examples-search");
+    if (search) {
+      search.addEventListener("input", function () {
+        var query = search.value.trim().toLowerCase();
+        var any = false;
+        $$(".example-item", host).forEach(function (item) {
+          var match = !query ||
+            item.getAttribute("data-search").indexOf(query) !== -1;
+          item.hidden = !match;
+          if (match) any = true;
+        });
+        var empty = $("#examples-empty");
+        if (!empty) {
+          empty = el("p", "empty-state", t("examples.empty"));
+          empty.id = "examples-empty";
+          host.appendChild(empty);
+        }
+        empty.hidden = any;
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------
+     AI agent bubble
+     ------------------------------------------------------------------ */
+  function agentLog(text, kind) {
+    var log = $("#ai-agent-log");
+    if (!log) return;
+    var line = el("p", "agent-message" + (kind ? " " + kind : ""));
+    line.textContent = text;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+    return line;
+  }
+
+  function closeAgent() {
+    var panel = $("#ai-agent-panel");
+    if (panel) panel.hidden = true;
+  }
+
+  function renderAgent(ai) {
+    var box = $("#ai-agent");
+    if (!box) return;
+    var connected = !!(ai && ai.connected);
+    box.hidden = !connected;
+    if (!connected) closeAgent();
+  }
+
+  function insertAgentCode(code) {
+    return loadCode().then(function () {
+      var area = $("#code-editor");
+      if (!area) return;
+      area.value = code;
+      codeDirty = true;
+      syncCodeGutter();
+      go("code");
+      saveCode(true);
+      closeAgent();
+    });
+  }
+
+  function insertAgentBlocks(data) {
+    var incoming = ((data.workspace || {}).blocks || {}).blocks || [];
+    if (!incoming.length) {
+      toast(t("agent.noBlocks"), "warning");
+      return;
+    }
+    var attempts = 0;
+    function apply() {
+      var ws = workspace();
+      if (!ws) {
+        go("editor");
+        attempts += 1;
+        if (attempts < 40) setTimeout(apply, 150);
+        return;
+      }
+      var snapshot = null;
+      try { snapshot = window.Blockly.serialization.workspaces.save(ws); }
+      catch (e) { snapshot = null; }
+      if (!snapshot) snapshot = { blocks: { languageVersion: 0, blocks: [] } };
+      if (!snapshot.blocks) snapshot.blocks = { languageVersion: 0, blocks: [] };
+      if (!snapshot.blocks.blocks) snapshot.blocks.blocks = [];
+      incoming.forEach(function (block) { snapshot.blocks.blocks.push(block); });
+      suppressChange = true;
+      try {
+        window.Blockly.serialization.workspaces.load(snapshot, ws);
+      } catch (err) {
+        if (window.console) console.error("Could not add the AI blocks", err);
+        toast(t("toast.loadFailed"), "error");
+      }
+      suppressChange = false;
+      syncFunctions(ws, true);
+      go("editor");
+      saveProgram(true);
+      closeAgent();
+    }
+    apply();
+  }
+
+  function agentResultCard(data) {
+    var log = $("#ai-agent-log");
+    if (!log) return;
+    var card = el("div", "agent-card");
+    if (data.code) {
+      var pre = el("pre");
+      pre.textContent = data.code;
+      card.appendChild(pre);
+    }
+    var issues = data.issues || [];
+    if (issues.length) {
+      var list = el("ul", "agent-issues");
+      issues.slice(0, 4).forEach(function (issue) {
+        var item = el("li", "", issue.message || issue.code || "");
+        list.appendChild(item);
+      });
+      card.appendChild(list);
+    }
+    var actions = el("div", "agent-card-actions");
+    if (data.code) {
+      var codeButton = el("button", "btn btn-ghost btn-sm",
+        t("agent.useCode"));
+      codeButton.type = "button";
+      codeButton.addEventListener("click", function () {
+        insertAgentCode(data.code);
+      });
+      actions.appendChild(codeButton);
+    }
+    if (((data.workspace || {}).blocks || {}).blocks) {
+      var blockButton = el("button", "btn btn-primary btn-sm",
+        t("agent.useBlocks"));
+      blockButton.type = "button";
+      blockButton.addEventListener("click", function () {
+        insertAgentBlocks(data);
+      });
+      actions.appendChild(blockButton);
+    }
+    if (actions.children.length) card.appendChild(actions);
+    log.appendChild(card);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function sendAgentPrompt(event) {
+    if (event) event.preventDefault();
+    var input = $("#ai-agent-input");
+    if (!input) return;
+    var prompt = input.value.trim();
+    if (!prompt) return;
+    agentLog(prompt, "user");
+    input.value = "";
+    var button = $("#ai-agent-send");
+    if (button) button.disabled = true;
+    var thinking = agentLog(t("agent.thinking"));
+    apiAllowError("/api/agent", { prompt: prompt }).then(function (data) {
+      if (thinking) thinking.remove();
+      if (!data || data.ok === false) {
+        agentLog((data && data.error) || t("toast.unknownError"), "error");
+        return;
+      }
+      if (data.reply) agentLog(data.reply);
+      agentResultCard(data);
+    }).catch(function (err) {
+      if (thinking) thinking.remove();
+      agentLog(t("toast.saveFailed", { error: err.message || "" }), "error");
+    }).then(function () {
+      if (button) button.disabled = false;
+    });
+  }
+
+  function bindAgent() {
+    var bubble = $("#ai-agent-bubble");
+    var close = $("#ai-agent-close");
+    var form = $("#ai-agent-form");
+    var input = $("#ai-agent-input");
+    if (bubble) {
+      bubble.addEventListener("click", function () {
+        var panel = $("#ai-agent-panel");
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden && input) input.focus();
+      });
+    }
+    if (close) close.addEventListener("click", closeAgent);
+    if (form) form.addEventListener("submit", sendAgentPrompt);
+    if (input) {
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          sendAgentPrompt();
+        }
+      });
+    }
+  }
+
   function bindUi() {
     $$(".nav-item").forEach(function (button) {
       button.addEventListener("click", function () {
@@ -2660,14 +3632,29 @@
     });
 
     var overlay = $("#btn-overlay");
-    if (overlay) {
-      overlay.addEventListener("click", function () {
-        api("/api/open", { method: "POST", body: { target: "overlay" } })
-          .catch(function (err) {
-            toast(t("toast.unknownError") + ": " + (err.message || ""), "error");
-          });
+    if (overlay) overlay.addEventListener("click", openOverlay);
+    var overlayDash = $("#btn-open-overlay-dash");
+    if (overlayDash) overlayDash.addEventListener("click", openOverlay);
+    var sendTest = $("#btn-send-test");
+    if (sendTest) sendTest.addEventListener("click", sendTestMessage);
+    var testText = $("#test-text");
+    if (testText) {
+      testText.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); sendTestMessage(); }
       });
     }
+    var testPhoto = $("#btn-test-photo");
+    if (testPhoto) testPhoto.addEventListener("click", function () { runOverlayTest("image"); });
+    var testAlert = $("#btn-test-alert");
+    if (testAlert) testAlert.addEventListener("click", function () { runOverlayTest("alert"); });
+    var testOverlayText = $("#btn-test-text");
+    if (testOverlayText) testOverlayText.addEventListener("click", function () { runOverlayTest("text"); });
+    var testClear = $("#btn-test-clear");
+    if (testClear) testClear.addEventListener("click", function () { runOverlayTest("clear"); });
+    var testVideo = $("#btn-test-video");
+    if (testVideo) testVideo.addEventListener("click", function () { runOverlayTest("video"); });
+    var testObs = $("#btn-test-obs");
+    if (testObs) testObs.addEventListener("click", testObsConnection);
 
     var save = $("#btn-save");
     if (save) save.addEventListener("click", function () { saveProgram(true); });
@@ -2993,6 +3980,7 @@
 
   function boot() {
     bindUi();
+    bindAgent();
     if (ITC.defsError) showDebug(["Block definitions failed: " + ITC.defsError]);
     else if (ITC.missingBlocks && ITC.missingBlocks.length) {
       showDebug(["Unregistered blocks: " + ITC.missingBlocks.join(", ")]);
@@ -3038,6 +4026,7 @@
       renderIssues(results[2].issues || [], results[2].ruleCount || 0);
       if (S.config) buildSettings(S.config);
       buildHelp();
+      buildExamples();
 
       S.booted = true;
       if (currentPage === "editor") {
@@ -3051,6 +4040,7 @@
       if (window.console) console.error(err);
       toast(t("toast.loadFailed") + ": " + (err.message || ""), "error");
       buildHelp();
+      buildExamples();
       // Still try to connect so logs/state arrive once the server is ready.
       connectEvents();
     });

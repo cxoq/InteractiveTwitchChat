@@ -27,6 +27,7 @@ env/
 .mypy_cache/
 .ruff_cache/
 .tmp/
+.tmp-data/
 .pip-cache/
 
 # Editors / OS

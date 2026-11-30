@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 APP_NAME = "InteractiveTwitchChat"
 
@@ -30,11 +33,30 @@ def default_data_dir() -> Path:
     return Path.home() / f".{APP_NAME.lower()}"
 
 
-def prepare_data_dir(path: Path) -> Path:
-    path = Path(path).expanduser().resolve()
+def _make_data_dirs(path: Path) -> Path:
     for child in (path, path / "media", path / "logs"):
         child.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def prepare_data_dir(path: Path) -> Path:
+    """Create the data folders, falling back to the per-user folder.
+
+    Packaged builds are often unzipped into ``Program Files`` or another
+    read-only location.  Failing to create a folder there must not stop the
+    Studio from starting, so use the normal per-user AppData folder instead
+    and keep the chosen path in the UI/logs.
+    """
+    path = Path(path).expanduser().resolve()
+    try:
+        return _make_data_dirs(path)
+    except OSError as exc:
+        fallback = default_data_dir().expanduser().resolve()
+        if fallback == path:
+            raise
+        log.warning("Data folder %s is not writable (%s); using %s instead.",
+                    path, exc, fallback)
+        return _make_data_dirs(fallback)
 
 
 def studio_assets_dir() -> Path:

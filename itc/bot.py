@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 from urllib.parse import quote
 
 from . import commands as command_module
+from .ai import AIClient, AISettings
+from .bridges import BridgeServer
 from .chat import TwitchChat
 from .config import Config
 from .dicts import DictStore
@@ -20,7 +22,10 @@ from .games import Poll, Raffle
 from .media import MediaItem, MediaQueue
 from .obs import OBSController
 from .overlay import OverlayServer
+from .profiles import ProfileStore
 from .rules import RuleBook
+from .speech import SpeechListener
+from .twitch_events import EventSubClient
 from .tts import Speaker
 from .twitch_api import TwitchAPI
 
@@ -28,6 +33,27 @@ if TYPE_CHECKING:  # pragma: no cover
     from .simulate import ChatSimulator
 
 log = logging.getLogger(__name__)
+
+
+def _ai_settings(config: Config) -> AISettings:
+    """Merge ``ai.json`` (keys/endpoint) with the non-secret config values."""
+    base_dir = getattr(config, "base_dir", None)
+    settings_path = Path(base_dir) / "ai.json" if base_dir else None
+    settings = AISettings.from_file(settings_path)
+    ai = getattr(config, "ai", None)
+    if ai is not None:
+        if getattr(ai, "provider", ""):
+            settings.provider = str(ai.provider)
+        if getattr(ai, "model", ""):
+            settings.model = str(ai.model)
+        if getattr(ai, "base_url", ""):
+            settings.base_url = str(ai.base_url)
+        if getattr(ai, "timeout", 0):
+            settings.timeout = float(ai.timeout)
+        if getattr(ai, "max_tokens", 0):
+            settings.max_tokens = int(ai.max_tokens)
+    settings.provider = settings.provider.strip().lower() or "auto"
+    return settings
 
 
 class InteractiveBot:
@@ -58,10 +84,16 @@ class InteractiveBot:
         )
         self.obs = OBSController(config.obs)
         self.overlay = OverlayServer(config, config.assets_dir, config.media_dir)
+        self.bridge = BridgeServer(self, config.bridge)
         self.media = MediaQueue(self)
+        self.speech = SpeechListener(self, config.speech)
+        self.twitch_events = EventSubClient(self, self.api, config.eventsub)
+        self.ai_enabled = bool(getattr(config.ai, "enabled", False))
+        self.ai = AIClient(_ai_settings(config))
         self.speaker = Speaker(
             voice=config.tts.voice, rate=config.tts.rate,
             max_chars=config.tts.max_chars,
+            engine=getattr(config.tts, "engine", "auto"),
         )
 
         self.chat: TwitchChat | None = None
@@ -78,6 +110,12 @@ class InteractiveBot:
         # Named dictionaries (``budget/erenb = 87``).  The Studio swaps in a
         # file-backed store; the in-memory one keeps plain library use simple.
         self.dicts = DictStore()
+
+        # Per-viewer profiles (points, deaths, custom stats).  Studio swaps in
+        # a file-backed store; plain library use gets a temporary one.  The
+        # owner flag keeps the bot from closing a store it merely borrowed.
+        self.profiles = ProfileStore()
+        self._owns_profiles = True
 
         # Studio's dashboard can pause rule evaluation without stopping chat,
         # commands or the overlay.
@@ -145,24 +183,42 @@ class InteractiveBot:
                   user_id: str = "") -> bool:
         if not self.api.broadcaster_id and not self.api.dry_run:
             await self.api.get_broadcaster_id(self.channel)
-        return await self.api.ban(user, reason=reason, duration=duration,
-                                  user_id=user_id)
+        ok = await self.api.ban(user, reason=reason, duration=duration,
+                                user_id=user_id)
+        self._emit_moderation("timeout" if duration else "ban", user, ok,
+                              reason=reason, duration=duration)
+        return ok
 
     async def unban(self, user: str) -> bool:
         if not self.api.broadcaster_id and not self.api.dry_run:
             await self.api.get_broadcaster_id(self.channel)
-        return await self.api.unban(user)
+        ok = await self.api.unban(user)
+        self._emit_moderation("unban", user, ok)
+        return ok
 
     async def delete_message(self, message_id: str) -> bool:
-        return await self.api.delete_message(message_id)
+        ok = await self.api.delete_message(message_id)
+        self._emit_moderation("delete", message_id, ok)
+        return ok
 
     async def announce(self, text: str, color: str = "primary") -> bool:
-        return await self.api.announce(text, color=color)
+        ok = await self.api.announce(text, color=color)
+        self._emit_moderation("announce", "", ok, text=text)
+        return ok
 
     async def shoutout(self, user: str) -> bool:
         if not self.api.broadcaster_id and not self.api.dry_run:
             await self.api.get_broadcaster_id(self.channel)
-        return await self.api.shoutout(user)
+        ok = await self.api.shoutout(user)
+        self._emit_moderation("shoutout", user, ok)
+        return ok
+
+    def _emit_moderation(self, action: str, user: str, ok: bool, **extra: Any) -> None:
+        """Surface moderation calls in the Studio dashboard feed."""
+        data = {"action": action, "user": user or "", "ok": bool(ok),
+                "dry_run": bool(getattr(self.api, "dry_run", False))}
+        data.update({k: v for k, v in extra.items() if v not in (None, "")})
+        self.events.emit("moderation", data)
 
     async def speak(self, text: str, *, voice: str = "") -> bool:
         if not self.config.tts.enabled:
@@ -252,6 +308,13 @@ class InteractiveBot:
         self.message_count += 1
         self.events.emit("message", message)
 
+        if message.source == "chat" and message.user_login:
+            try:
+                self.profiles.record_message(
+                    message.user_login, message.display_name)
+            except Exception:
+                log.exception("Could not record the viewer profile")
+
         if self.simulating:
             log.info("[CHAT] %s: %s", message.display_name, message.content)
 
@@ -268,10 +331,35 @@ class InteractiveBot:
         except Exception:
             log.exception("Rule dispatch failed")
 
-        try:
-            await self.commands.handle(message)
-        except Exception:
-            log.exception("Command handling failed")
+        # Chat commands are only handled for real chat.  A speech phrase or a
+        # game event must not be able to trigger a moderation command.
+        if message.source == "chat":
+            try:
+                await self.commands.handle(message)
+            except Exception:
+                log.exception("Command handling failed")
+
+    async def feed_event(self, source: str, name: str, *, user: str = "",
+                         value: Any = None, data: dict[str, Any] | None = None,
+                         ) -> ChatMessage:
+        """Inject a non-chat event into the same rule pipeline as chat.
+
+        The bridge, speech listener and EventSub client all use this, so one
+        condition set can mix chat, microphone and Twitch events.
+        """
+        login = (user or source).lower().lstrip("@")
+        message = ChatMessage(
+            channel=self.channel,
+            user_login=login,
+            display_name=user or source,
+            content="" if value is None else str(value),
+            source=source,
+            event_name=str(name),
+            event_value=value,
+            event_data=dict(data or {}),
+        )
+        await self.handle_message(message)
+        return message
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -300,6 +388,21 @@ class InteractiveBot:
 
         if self.config.overlay.enabled:
             await self.overlay.start()
+        if self.config.bridge.enabled:
+            try:
+                await self.bridge.start()
+            except Exception:
+                log.exception("Game bridge failed to start")
+        if self.config.speech.enabled:
+            try:
+                await self.speech.start()
+            except Exception:
+                log.exception("Speech listener failed to start")
+        if self.config.eventsub.enabled:
+            try:
+                await self.twitch_events.start()
+            except Exception:
+                log.exception("Twitch EventSub failed to start")
         await self.media.start()
 
         if not self.simulating and self._simulator is None:
@@ -358,10 +461,19 @@ class InteractiveBot:
         if self.active_poll:
             await self.active_poll.stop_timer()
 
+        await self.bridge.stop()
+        await self.speaker.close()
+        await self.speech.stop()
+        await self.twitch_events.stop()
         await self.media.stop()
         await self.overlay.stop()
         await self.obs.disconnect()
         await self.api.close()
+        if self._owns_profiles:
+            try:
+                self.profiles.close()
+            except Exception:  # pragma: no cover - defensive
+                log.exception("Could not close the profile store")
         self.events.emit("stopped", self)
         log.info("Goodbye")
 

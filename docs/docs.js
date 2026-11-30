@@ -38,6 +38,56 @@
     store(THEME_KEY, theme);
   }
 
+  /* ---------- syntax colours for the simple-language samples ---------- */
+
+  var CODE_TOKEN_RE = new RegExp(
+    "(#[^\\n]*)" +                                        // 1 comment
+    "|(\"(?:[^\"\\\\]|\\\\.)*\")" +                       // 2 string
+    "|(\\{[A-Za-z_][A-Za-z0-9_]*\\})" +                   // 3 placeholder
+    "|(\\b\\d+(?:\\.\\d+)?\\b)" +                         // 4 number
+    "|(\\b(?:" +                                          // 5 keyword
+      "when|do|every|if|else|endif|repeat|times|function|call|end|" +
+      "reply|say|send|whisper|delete|timeout|ban|unban|announce|log|wait|" +
+      "play|show|hide|set|change|add|subtract|enable|disable|switch|start|" +
+      "draw|only|once|at|most|per|user|users|first|message|messages|always|" +
+      "command|contains|starts|ends|from|for|admins|moderators|subscriber|" +
+      "vip|broadcaster|regular|not|and|or|is|greater|less|than|least|" +
+      "exactly|between|randomly|unique|viewers|someone|subscribes|raid|" +
+      "cheers|game|event|variable|media|because|as|titled|with" +
+    ")\\b)", "gi");
+
+  function escapeHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function highlightCode(text) {
+    var out = "";
+    var last = 0;
+    var match;
+    CODE_TOKEN_RE.lastIndex = 0;
+    while ((match = CODE_TOKEN_RE.exec(text)) !== null) {
+      out += escapeHtml(text.slice(last, match.index));
+      var cls = match[1] ? "tok-com"
+        : match[2] ? "tok-str"
+        : match[3] ? "tok-ph"
+        : match[4] ? "tok-num"
+        : "tok-kw";
+      out += '<span class="' + cls + '">' + escapeHtml(match[0]) + "</span>";
+      last = match.index + match[0].length;
+    }
+    return out + escapeHtml(text.slice(last));
+  }
+
+  function colorCodeSamples() {
+    document.querySelectorAll("pre code").forEach(function (node) {
+      if (node.querySelector("span")) return;
+      var text = node.textContent;
+      if (!text || text.length > 4000) return;
+      node.innerHTML = highlightCode(text);
+    });
+  }
+
   function runSearch() {
     var input = document.querySelector("#doc-search");
     var noResults = document.querySelector("#no-results");
@@ -103,6 +153,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     setTheme(stored(THEME_KEY, "dark"));
     setLang(stored(LANG_KEY, "en"));
+    colorCodeSamples();
 
     document.querySelectorAll(".seg [data-lang]").forEach(function (button) {
       button.addEventListener("click", function () {

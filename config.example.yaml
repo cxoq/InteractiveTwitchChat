@@ -99,8 +99,14 @@ commands:
 # ----------------------------------------------------------------------------
 tts:
   enabled: true
-  voice: ""       # e.g. "Microsoft David Desktop" on Windows; empty = default
-  rate: 0         # -10..10 (Windows SAPI rate scale)
+  # Windows engine:
+  #   auto    = try the classic voices, then the modern Windows voices
+  #   sapi    = classic System.Speech voices, e.g. "Microsoft Zira Desktop"
+  #   onecore = modern Windows voices from Settings > Speech. These include
+  #             "Microsoft Tolga" (Turkish) on Turkish systems.
+  engine: "auto"
+  voice: ""       # e.g. "Microsoft David Desktop" / "Tolga"; empty = default
+  rate: 0         # -10..10 (Windows speech rate scale)
   max_chars: 500
 
 # ----------------------------------------------------------------------------
@@ -110,6 +116,20 @@ logging:
   level: "INFO"         # DEBUG, INFO, WARNING, ERROR
   file: "logs/bot.log"  # empty string disables the log file
   color: true
+
+# ----------------------------------------------------------------------------
+# Optional AI helper (OpenAI, Anthropic or local Ollama)
+# API keys are NOT stored here. Put them in ai.json next to this file:
+#   {"api_key": "..."}
+# or export OPENAI_API_KEY / ANTHROPIC_API_KEY before starting the bot.
+# ----------------------------------------------------------------------------
+ai:
+  enabled: false
+  provider: "auto"   # auto, openai, anthropic or ollama
+  model: ""          # empty = provider default
+  base_url: ""       # empty = provider default (Ollama: http://127.0.0.1:11434)
+  timeout: 30
+  max_tokens: 400
 
 # Force dry-run for moderation calls (bans are logged, never sent).
 dry_run: false

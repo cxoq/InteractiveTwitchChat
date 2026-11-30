@@ -65,6 +65,7 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon="assets/icon.ico",
+    version="assets/version_info.txt",
 )
 
 coll = COLLECT(

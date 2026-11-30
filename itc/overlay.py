@@ -138,6 +138,13 @@ class OverlayServer:
         await self.send("sound", url=url,
                         volume=self.volume if volume is None else volume)
 
+    async def canvas(self, op: str, **fields: Any) -> None:
+        """Draw one primitive on the overlay canvas (pixel, rect, line, text)."""
+        await self.send("canvas", op=str(op), **fields)
+
+    async def canvas_clear(self) -> None:
+        await self.send("canvas", op="clear")
+
     async def clear(self) -> None:
         await self.send("clear")
 

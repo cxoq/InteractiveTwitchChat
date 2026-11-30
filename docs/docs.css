@@ -20,6 +20,11 @@
   --danger: #d07b86;
   --warning: #d2ab6a;
   --success: #74ad8c;
+  --tok-com: #7d8592;
+  --tok-str: #d2ab6a;
+  --tok-ph: #74ad8c;
+  --tok-num: #b79ce4;
+  --tok-kw: #9aa6f2;
   --sidebar-w: 268px;
 }
 
@@ -40,6 +45,11 @@
   --danger: #a8414f;
   --warning: #8a6726;
   --success: #36704f;
+  --tok-com: #8a94a3;
+  --tok-str: #8a6726;
+  --tok-ph: #36704f;
+  --tok-num: #7a4a9a;
+  --tok-kw: #3f51c4;
   --sidebar-w: 268px;
 }
 
@@ -255,6 +265,13 @@ pre {
   overflow-x: auto;
 }
 pre code { padding: 0; border: 0; background: transparent; font-size: inherit; }
+
+/* Syntax colours for the simple-language samples. */
+.tok-com { color: var(--tok-com); font-style: italic; }
+.tok-str { color: var(--tok-str); }
+.tok-ph { color: var(--tok-ph); }
+.tok-num { color: var(--tok-num); }
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
 
 kbd {
   display: inline-block;

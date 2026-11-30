@@ -53,8 +53,12 @@ from ..triggers import (
     UserTrigger,
 )
 from .extras import (
+    AIGenerateAction,
+    AIJudgeTrigger,
     AlwaysTrigger,
     CallUserFunctionAction,
+    CanvasClearAction,
+    CanvasDrawAction,
     CancelRaffleAction,
     ChangeVariableAction,
     ChatCommandTrigger,
@@ -67,9 +71,14 @@ from .extras import (
     DictDeleteAction,
     DictSetAction,
     DrawRaffleAction,
+    EmojiCountTrigger,
     EndPollAction,
+    EventGameTrigger,
     FirstMessageTrigger,
+    GameCommandAction,
     HttpRequestAction,
+    SaidWordTrigger,
+    SentimentTrigger,
     LengthTrigger,
     ObsRequestAction,
     PythonCodeAction,
@@ -80,8 +89,11 @@ from .extras import (
     StartPollAction,
     StartRaffleAction,
     StopMediaAction,
+    TwitchEventTrigger,
+    UniqueMessageTrigger,
     UserFunctionAction,
     VariableCompareTrigger,
+    ViewerCountTrigger,
     split_call_args,
 )
 
@@ -119,6 +131,8 @@ class CompiledProgram:
     rules: list[Rule] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
     rule_summaries: list[dict[str, Any]] = field(default_factory=list)
+    # User functions declared in the DSL (used by the block preview).
+    functions: list[Any] = field(default_factory=list)
 
     @property
     def has_errors(self) -> bool:
@@ -332,6 +346,24 @@ class ProgramCompiler:
                     metadata={"block_id": block.get("id", ""),
                               "source": "studio"})
 
+    def _position(self, block: dict[str, Any], default: str = "center") -> str:
+        position = _choice(block, "POSITION", default)
+        if position == "custom":
+            x = _text(block, "X", "50").strip() or "50"
+            y = _text(block, "Y", "50").strip() or "50"
+            return f"custom:{x},{y}"
+        return position
+
+    def _require_ai(self, block: dict[str, Any]) -> None:
+        """Reject AI blocks unless a provider is enabled and approved."""
+        if not getattr(self.bot, "ai_enabled", False):
+            raise BlockError(
+                "ai_not_configured",
+                "No existing AI: connect and approve an AI provider in "
+                "Settings before using this block.",
+                block,
+            )
+
     # ------------------------------------------------------------------
     # Conditions
     # ------------------------------------------------------------------
@@ -438,6 +470,52 @@ class ProgramCompiler:
                 _choice(block, "OP", "exists"),
                 _text(block, "VALUE"),
             )
+        if block_type == "cond_event_game":
+            return EventGameTrigger(
+                _required_text(block, "NAME", "Event name").strip(),
+                _text(block, "USER").strip(),
+            )
+        if block_type == "cond_said_word":
+            return SaidWordTrigger(_required_text(block, "WORD", "Word or phrase"))
+        if block_type == "cond_viewer_count":
+            return ViewerCountTrigger(
+                self.bot, _choice(block, "OP", ">="),
+                int(_number(block, "COUNT", 0)),
+            )
+        if block_type == "cond_on_sub":
+            return TwitchEventTrigger("subscribe",
+                                      int(_number(block, "MIN_TIER", 1)))
+        if block_type == "cond_on_raid":
+            return TwitchEventTrigger("raid",
+                                      int(_number(block, "MIN_VIEWERS", 0)))
+        if block_type == "cond_on_cheer":
+            return TwitchEventTrigger("cheer",
+                                      int(_number(block, "MIN_BITS", 1)))
+        if block_type == "cond_unique_message":
+            return UniqueMessageTrigger(self.bot)
+        if block_type == "cond_emoji_count":
+            return EmojiCountTrigger(_choice(block, "OP", ">="),
+                                     int(_number(block, "COUNT", 1)))
+        if block_type == "cond_sentiment":
+            return SentimentTrigger(_choice(block, "LABEL", "negative"))
+        if block_type == "cond_ai_judge":
+            self._require_ai(block)
+            expected = _text(block, "EXPECT", "yes").strip()
+            options = _text(block, "OPTIONS")
+            if options:
+                names = [part.strip().lower() for part in
+                         options.replace("|", ",").split(",") if part.strip()]
+                if names and expected.lower() not in names:
+                    raise BlockError(
+                        "ai_bad_answer",
+                        f"The expected answer '{expected}' is not one of the "
+                        "possible answers.", block)
+            return AIJudgeTrigger(
+                self.bot,
+                _required_text(block, "PROMPT", "Question"),
+                expected or "yes",
+                options,
+            )
         raise BlockError("unknown_condition",
                          f"Unknown condition block '{block_type}'.", block)
 
@@ -521,14 +599,14 @@ class ProgramCompiler:
                 source=_choice(block, "SOURCE", "auto"),
                 volume=max(0.0, min(1.0, volume / 100.0)),
                 duration=max(0.0, _number(block, "DURATION", 0)),
-                position=_choice(block, "POSITION", "center"),
+                position=self._position(block),
                 title=_text(block, "TITLE"),
             )
         if block_type == "act_show_image":
             return show_image(
                 _required_text(block, "PATH", "Image path"),
                 duration=_number(block, "DURATION", 5),
-                position=_choice(block, "POSITION", "center"),
+                position=self._position(block),
                 size=_choice(block, "SIZE", "contain"),
             )
         if block_type == "act_show_video":
@@ -536,14 +614,14 @@ class ProgramCompiler:
             return show_video(
                 _required_text(block, "PATH", "Video path"),
                 duration=max(0.0, _number(block, "DURATION", 0)),
-                position=_choice(block, "POSITION", "center"),
+                position=self._position(block),
                 volume=max(0.0, min(1.0, volume / 100.0)),
             )
         if block_type == "act_show_text":
             return show_text(
                 _required_text(block, "TEXT", "Text"),
                 duration=_number(block, "DURATION", 4),
-                position=_choice(block, "POSITION", "bottom"),
+                position=self._position(block, "bottom"),
                 style=_choice(block, "STYLE", "caption"),
             )
         if block_type == "act_show_alert":
@@ -597,12 +675,26 @@ class ProgramCompiler:
         if block_type == "act_raffle_cancel":
             return CancelRaffleAction()
         if block_type == "act_poll_start":
-            options = [o.strip() for o in
-                       re.split(r"[|\n]", _text(block, "OPTIONS")) if o.strip()]
+            # One field per option (OPTION0, OPTION1, ...).  Older saved
+            # workspaces used a single "A | B" OPTIONS field.
+            options: list[str] = []
+            index = 0
+            while True:
+                value = _text(block, f"OPTION{index}")
+                if not value and _fields(block).get(f"OPTION{index}") is None:
+                    break
+                if value.strip():
+                    options.append(value.strip())
+                index += 1
+                if index > 32:
+                    break
+            if not options:
+                options = [o.strip() for o in
+                           re.split(r"[|\n]", _text(block, "OPTIONS"))
+                           if o.strip()]
             if len(options) < 2:
                 raise BlockError("bad_options",
-                                 "A poll needs at least two options separated by '|'.",
-                                 block)
+                                 "A poll needs at least two option fields.", block)
             return StartPollAction(
                 _required_text(block, "QUESTION", "Poll question"),
                 options[:8],
@@ -652,6 +744,32 @@ class ProgramCompiler:
             return DictClearAction(
                 bot, _text(block, "DICT").strip(),
             )
+        if block_type == "act_game_command":
+            return GameCommandAction(
+                _required_text(block, "NAME", "Command name").strip(),
+                _text(block, "ARGS"),
+            )
+        if block_type == "act_ai_generate":
+            self._require_ai(block)
+            return AIGenerateAction(
+                bot,
+                _required_text(block, "PROMPT", "Prompt"),
+                save_to=_text(block, "SAVE").strip(),
+                system=_text(block, "SYSTEM"),
+            )
+        if block_type == "act_canvas_draw":
+            return CanvasDrawAction(
+                _choice(block, "SHAPE", "pixel"),
+                _text(block, "COLOR", "#a970ff") or "#a970ff",
+                x=_text(block, "X", "0"),
+                y=_text(block, "Y", "0"),
+                width=_text(block, "WIDTH", "0"),
+                height=_text(block, "HEIGHT", "0"),
+                size=_text(block, "SIZE", "0"),
+                text=_text(block, "TEXT"),
+            )
+        if block_type == "act_canvas_clear":
+            return CanvasClearAction()
         if block_type == "act_http":
             return HttpRequestAction(
                 _choice(block, "METHOD", "GET"),
@@ -675,9 +793,34 @@ class ProgramCompiler:
                 raise BlockError("missing_condition",
                                  "The if-block needs a condition.", block)
             then_block = _nested(block, "DO")
-            else_block = _nested(block, "ELSE")
             then_action = self._compile_statements(then_block)
-            else_action = self._compile_statements(else_block)
+            else_action = self._compile_statements(_nested(block, "ELSE"))
+
+            # Extra "else if" branches added from the block's context menu are
+            # compiled into a nested ConditionalAction chain, newest last.
+            branches: list[tuple[dict[str, Any], Any]] = []
+            index = 0
+            while _nested(block, f"ELSEIF_CONDITION{index}") is not None \
+                    or _nested(block, f"ELSEIF_DO{index}") is not None:
+                branch_condition = _nested(block, f"ELSEIF_CONDITION{index}")
+                if branch_condition is None:
+                    raise BlockError("missing_condition",
+                                     "An “else if” branch needs a condition.",
+                                     block)
+                branch_action = self._compile_statements(
+                    _nested(block, f"ELSEIF_DO{index}"))
+                if branch_action is None:
+                    raise BlockError("no_actions",
+                                     "An “else if” branch needs at least one "
+                                     "action.", block)
+                branches.append(
+                    (self._compile_condition(branch_condition), branch_action))
+                index += 1
+
+            for branch_condition, branch_action in reversed(branches):
+                else_action = ConditionalAction(
+                    branch_condition, branch_action, else_action)
+
             if then_action is None and else_action is None:
                 raise BlockError("no_actions",
                                  "The if-block needs at least one action.", block)
@@ -693,6 +836,24 @@ class ProgramCompiler:
                 raise BlockError("bad_number", "Repeat count must be at least 1.", block)
             return RepeatAction(times, inner)
         if block_type == "act_random_branch":
+            # New shape: PCT0/DO0, PCT1/DO1, ... (percentages are relative).
+            branches: list[tuple[float, Any]] = []
+            index = 0
+            while _nested(block, f"DO{index}") is not None \
+                    or _fields(block).get(f"PCT{index}") is not None:
+                action = self._compile_statements(_nested(block, f"DO{index}"))
+                if action is not None:
+                    branches.append((_number(block, f"PCT{index}", 50), action))
+                index += 1
+                if index > 24:
+                    break
+            if branches:
+                if not any(weight > 0 for weight, _ in branches):
+                    for i in range(len(branches)):
+                        branches[i] = (1.0, branches[i][1])
+                return RandomBranchAction(branches=branches)
+            # Backwards compatibility with workspaces saved before the
+            # percentage shape (statement inputs named A and B).
             first = self._compile_statements(_nested(block, "A"))
             second = self._compile_statements(_nested(block, "B"))
             if first is None and second is None:

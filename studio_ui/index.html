@@ -236,6 +236,9 @@
       <button class="nav-item" data-page="settings">
         <svg><use href="#i-settings"></use></svg><span data-i18n="nav.settings">Settings</span>
       </button>
+      <button class="nav-item" data-page="examples">
+        <svg><use href="#i-book"></use></svg><span data-i18n="nav.examples">Examples</span>
+      </button>
       <button class="nav-item" data-page="help">
         <svg><use href="#i-help"></use></svg><span data-i18n="nav.help">Help</span>
       </button>
@@ -448,6 +451,7 @@
                 <button class="filter is-active" data-filter="all" data-i18n="filter.all">All</button>
                 <button class="filter" data-filter="chat" data-i18n="filter.chat">Chat</button>
                 <button class="filter" data-filter="rule" data-i18n="filter.rules">Rules</button>
+                <button class="filter" data-filter="mod" data-i18n="filter.mod">Moderation</button>
                 <button class="filter" data-filter="bot" data-i18n="filter.bot">Bot</button>
                 <button class="filter" data-filter="error" data-i18n="filter.errors">Errors</button>
               </div>
@@ -500,6 +504,62 @@
                   </button>
                 </div>
                 <p class="hint" id="bot-error" hidden></p>
+                <div class="test-tools">
+                  <h3 data-i18n="dash.testTitle">Test as another viewer</h3>
+                  <p class="hint" data-i18n="dash.testHint">Start a simulation above, then send a message as any viewer to check keywords, commands and arguments without going live.</p>
+                  <div class="test-row">
+                    <label class="field">
+                      <span data-i18n="dash.testUser">Viewer name</span>
+                      <input type="text" id="test-user" value="test_viewer" spellcheck="false">
+                    </label>
+                    <label class="field">
+                      <span data-i18n="dash.testRole">Role</span>
+                      <select id="test-role">
+                        <option value="viewer" data-i18n="dash.roleViewer">Viewer</option>
+                        <option value="sub" data-i18n="dash.roleSub">Subscriber</option>
+                        <option value="mod" data-i18n="dash.roleMod">Moderator</option>
+                        <option value="broadcaster" data-i18n="dash.roleBroadcaster">Broadcaster</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="field">
+                    <span data-i18n="dash.testMessage">Message</span>
+                    <input type="text" id="test-text" placeholder="!buy 3 hats" spellcheck="false">
+                  </label>
+                  <button class="btn" id="btn-send-test" type="button">
+                    <svg><use href="#i-send"></use></svg><span data-i18n="dash.sendTest">Send test message</span>
+                  </button>
+                  <p class="hint" id="test-result" hidden></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <header class="card-head">
+                <h2 data-i18n="dash.overlayTest">Overlay test</h2>
+                <button class="btn btn-ghost btn-sm" id="btn-open-overlay-dash" type="button">
+                  <svg><use href="#i-external"></use></svg><span data-i18n="action.openOverlay">Open overlay</span>
+                </button>
+              </header>
+              <div class="card-body">
+                <p class="hint" id="overlay-test-url" data-i18n="dash.overlayTestHint">Start the test overlay, add this address as a Browser Source in OBS, then send a sample below.</p>
+                <div class="button-row">
+                  <button class="btn btn-sm" id="btn-test-photo" type="button"><span data-i18n="dash.testPhoto">Test photo</span></button>
+                  <button class="btn btn-sm" id="btn-test-alert" type="button"><span data-i18n="dash.testAlert">Test alert</span></button>
+                  <button class="btn btn-sm" id="btn-test-text" type="button"><span data-i18n="dash.testTextOverlay">Test text</span></button>
+                  <button class="btn btn-sm" id="btn-test-clear" type="button"><span data-i18n="dash.testClear">Clear overlay</span></button>
+                </div>
+                <div class="test-row">
+                  <label class="field">
+                    <span data-i18n="dash.testMedia">Uploaded file (video test)</span>
+                    <select id="test-media-select"><option value="" data-i18n="dash.testNoMedia">No file selected</option></select>
+                  </label>
+                  <button class="btn btn-sm" id="btn-test-video" type="button"><span data-i18n="dash.testVideo">Test video</span></button>
+                </div>
+                <div class="test-row">
+                  <button class="btn btn-sm" id="btn-test-obs" type="button"><span data-i18n="dash.testObs">Test OBS connection</span></button>
+                  <span class="hint" id="obs-test-result" hidden></span>
+                </div>
               </div>
             </div>
 
@@ -661,6 +721,25 @@
       </section>
 
       <!-- ===============================================================
+           Examples
+           =============================================================== -->
+      <section class="page" id="page-examples" data-page="examples">
+        <div class="card examples-intro">
+          <div class="card-body">
+            <h2 data-i18n="page.examples.title">Examples</h2>
+            <p data-i18n="page.examples.subtitle">Ready-made rules you can read, copy and use in one click.</p>
+          </div>
+        </div>
+        <div class="page-toolbar help-toolbar">
+          <label class="search-field">
+            <svg><use href="#i-search"></use></svg>
+            <input type="search" id="examples-search" data-i18n-placeholder="examples.searchPlaceholder" placeholder="Search examples">
+          </label>
+        </div>
+        <div id="examples-list" class="example-list"></div>
+      </section>
+
+      <!-- ===============================================================
            Help
            =============================================================== -->
       <section class="page" id="page-help" data-page="help">
@@ -698,6 +777,44 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
+<!-- AI agent: only shown while an approved AI provider is connected -->
+<div class="agent" id="ai-agent" hidden>
+  <section class="agent-panel" id="ai-agent-panel" hidden
+           role="dialog" aria-labelledby="ai-agent-title">
+    <header class="agent-head">
+      <h2 id="ai-agent-title" data-i18n="agent.title">AI rule builder</h2>
+      <button class="icon-btn" id="ai-agent-close" type="button"
+              data-i18n-aria-label="agent.close" aria-label="Close">
+        <svg><use href="#i-x"></use></svg>
+      </button>
+    </header>
+    <div class="agent-log" id="ai-agent-log">
+      <p class="agent-intro" data-i18n="agent.intro">
+        Describe what the bot should do. It writes the rule for the Code tab
+        and builds the same rule as blocks.
+      </p>
+    </div>
+    <form class="agent-form" id="ai-agent-form">
+      <textarea id="ai-agent-input" rows="3" maxlength="1200"
+                data-i18n-placeholder="agent.placeholder"
+                placeholder="When someone types !hug, reply with a friendly message and show it on the overlay"></textarea>
+      <div class="agent-actions">
+        <span class="agent-hint" data-i18n="agent.hint">Ctrl+Enter</span>
+        <button class="btn btn-primary btn-sm" id="ai-agent-send" type="submit">
+          <svg><use href="#i-message"></use></svg>
+          <span data-i18n="agent.generate">Generate</span>
+        </button>
+      </div>
+    </form>
+  </section>
+  <button class="agent-bubble" id="ai-agent-bubble" type="button"
+          data-i18n-aria-label="agent.open" data-i18n-title="agent.open"
+          aria-label="Open the AI rule builder" title="Open the AI rule builder">
+    <svg><use href="#i-message"></use></svg>
+    <span class="agent-bubble-dot" aria-hidden="true"></span>
+  </button>
+</div>
+
 <!-- Modal -->
 <div class="modal-backdrop" id="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -719,6 +836,7 @@
   document.write('<script src="vendor/blockly/msg/' +
     (window.ITC_LANG === "tr" ? "tr" : "en") + '.js"><\/script>');
 </script>
+<script src="js/examples.js"></script>
 <script src="js/blocks.js"></script>
 <script src="js/app.js"></script>
 </body>

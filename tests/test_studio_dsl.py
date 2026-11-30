@@ -7,13 +7,20 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from itc.studio.blockify import program_to_workspace
 from itc.studio.config_store import load_code, save_code
 from itc.studio.dsl import EXAMPLES, STARTER_CODE, compile_dsl
 from itc.studio.extras import (
+    CanvasClearAction,
+    CanvasDrawAction,
     ChatCommandTrigger,
     ConditionalAction,
+    ObsRequestAction,
+    PythonCodeAction,
+    RandomBranchAction,
     RepeatAction,
     RoleTrigger,
+    StopMediaAction,
 )
 from itc.triggers import (
     BurstTrigger,
@@ -56,6 +63,71 @@ class StarterCodeTest(unittest.TestCase):
                     [issue.message for issue in program.errors],
                 )
                 self.assertGreaterEqual(len(program.rules), 1)
+
+
+def _walk(block):
+    yield block
+    for value in (block.get("inputs") or {}).values():
+        child = (value or {}).get("block")
+        if child:
+            yield from _walk(child)
+    following = (block.get("next") or {}).get("block")
+    if following:
+        yield from _walk(following)
+
+
+class BlockifyTest(unittest.TestCase):
+    """Every example must turn into real Blockly blocks for the preview."""
+
+    def test_every_example_becomes_blocks(self):
+        for name, source in EXAMPLES.items():
+            with self.subTest(example=name):
+                workspace = program_to_workspace(_compile(source))
+                roots = workspace["blocks"]["blocks"]
+                self.assertTrue(roots)
+                rules = [block for block in roots
+                         if block["type"] == "itc_rule"]
+                self.assertTrue(rules)
+                for rule in rules:
+                    self.assertIn("CONDITION", rule["inputs"])
+                    self.assertIn("DO", rule["inputs"])
+
+    def test_blocks_are_wired_not_orphaned(self):
+        workspace = program_to_workspace(_compile(
+            "when message is \"!hello\"\n"
+            "    reply \"hi {name}\"\n"
+            "    log \"hello\"\n"))
+        rule = workspace["blocks"]["blocks"][0]
+        do = rule["inputs"]["DO"]["block"]
+        self.assertEqual(do["type"], "act_reply")
+        self.assertEqual(do["next"]["block"]["type"], "act_log")
+        self.assertEqual(rule["inputs"]["CONDITION"]["block"]["type"],
+                         "cond_contains")
+
+    def test_function_blocks_come_first_and_calls_keep_names(self):
+        workspace = program_to_workspace(_compile(
+            "function greet with who\n"
+            "    reply \"hello {who}\"\n"
+            "\n"
+            "when command \"!hi\"\n"
+            "    call greet with \"{name}\"\n"))
+        roots = workspace["blocks"]["blocks"]
+        self.assertEqual(roots[0]["type"], "itc_function")
+        self.assertEqual(roots[0]["fields"]["NAME"], "greet")
+        calls = [block for root in roots for block in _walk(root)
+                 if block["type"] == "act_call_function"]
+        self.assertEqual(calls[0]["fields"]["FUNC"], "greet")
+        self.assertEqual(calls[0]["fields"]["ARGS"], "{name}")
+
+    def test_poll_extras_and_random_branches(self):
+        workspace = program_to_workspace(_compile(
+            "when command \"!vote\" for admins\n"
+            "    start poll \"Best game?\" with \"A\", \"B\", \"C\" for 60 seconds\n"))
+        blocks = list(_walk(workspace["blocks"]["blocks"][0]))
+        poll = next(block for block in blocks
+                    if block["type"] == "act_poll_start")
+        self.assertEqual(poll["fields"]["OPTION2"], "C")
+        self.assertEqual(poll["extraState"]["optionCount"], 3)
 
 
 class ConditionTest(unittest.TestCase):
@@ -168,6 +240,34 @@ class ActionTest(unittest.TestCase):
         self.assertIsInstance(actions[1], ConditionalAction)
         self.assertIsNotNone(actions[1].else_action)
 
+    def test_weighted_random_branches(self):
+        program = _compile(
+            "when command \"!loot\"\n"
+            "    random branch:\n"
+            "        70%:\n"
+            "            say \"Common item\"\n"
+            "        25%:\n"
+            "            say \"Rare item\"\n"
+            "        5%:\n"
+            "            say \"Legendary item!\"\n")
+        self.assertFalse(program.has_errors,
+                         [issue.message for issue in program.errors])
+        action = program.rules[0].action
+
+        self.assertIsInstance(action, RandomBranchAction)
+        self.assertEqual([weight for weight, _ in action.branches],
+                         [70.0, 25.0, 5.0])
+
+    def test_weighted_random_needs_two_branches(self):
+        program = _compile(
+            "when always\n"
+            "    random branch:\n"
+            "        100%:\n"
+            "            say \"Only one\"\n")
+
+        self.assertTrue(program.has_errors)
+        self.assertEqual(program.errors[0].code, "dsl_bad_block")
+
     def test_poll_options_and_giveaway(self):
         program = _compile(
             "when command \"!poll\" for admins\n"
@@ -176,6 +276,47 @@ class ActionTest(unittest.TestCase):
             "    end poll\n")
         self.assertFalse(program.has_errors)
         self.assertEqual(len(program.rules[0].action.actions), 3)
+
+    def test_canvas_draw_and_clear(self):
+        program = _compile(
+            "when command \"!dot\"\n"
+            "    draw rect at 40 50 width 24 height 12 size 4 "
+            "color \"#a970ff\"\n"
+            "    draw text \"Hi\" at 10 20 size 24\n"
+            "    clear canvas\n")
+        self.assertFalse(program.has_errors)
+        actions = program.rules[0].action.actions
+        self.assertIsInstance(actions[0], CanvasDrawAction)
+        self.assertEqual(actions[0].x, "40")
+        self.assertEqual(actions[0].height, "12")
+        self.assertEqual(actions[1].text, "Hi")
+        self.assertIsInstance(actions[2], CanvasClearAction)
+
+    def test_obs_request_stop_and_python(self):
+        program = _compile(
+            "when command \"!obs\" for admins\n"
+            "    obs request \"GetSceneList\" with \"{}\"\n"
+            "    stop obs\n"
+            "    run code \"bot.vars['hello'] = 'world'\"\n")
+        self.assertFalse(program.has_errors)
+        actions = program.rules[0].action.actions
+        self.assertIsInstance(actions[0], ObsRequestAction)
+        self.assertEqual(actions[0].request_name, "GetSceneList")
+        self.assertIsInstance(actions[1], StopMediaAction)
+        self.assertIsInstance(actions[2], PythonCodeAction)
+
+    def test_bad_python_is_reported(self):
+        program = _compile("when always\n    run code \"if :\"\n")
+        self.assertTrue(program.has_errors)
+        self.assertEqual(program.errors[0].code, "dsl_bad_python")
+
+    def test_draw_giveaway_still_works(self):
+        program = _compile(
+            "when command \"!draw\" for admins\n"
+            "    draw giveaway\n")
+        from itc.studio.extras import DrawRaffleAction
+        self.assertFalse(program.has_errors)
+        self.assertIsInstance(program.rules[0].action, DrawRaffleAction)
 
 
 class ErrorTest(unittest.TestCase):

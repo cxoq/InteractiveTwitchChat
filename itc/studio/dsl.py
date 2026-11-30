@@ -71,7 +71,11 @@ from ..triggers import (
 )
 from .compiler import CompiledProgram, Issue
 from .extras import (
+    AIGenerateAction,
+    AIJudgeTrigger,
     AlwaysTrigger,
+    CanvasClearAction,
+    CanvasDrawAction,
     CallUserFunctionAction,
     CancelRaffleAction,
     ChangeVariableAction,
@@ -85,18 +89,29 @@ from .extras import (
     DictDeleteAction,
     DictSetAction,
     DrawRaffleAction,
+    EmojiCountTrigger,
     EndPollAction,
+    EventGameTrigger,
     FirstMessageTrigger,
+    GameCommandAction,
     HttpRequestAction,
     LengthTrigger,
+    ObsRequestAction,
+    PythonCodeAction,
+    RandomBranchAction,
     RepeatAction,
+    SaidWordTrigger,
+    SentimentTrigger,
     RoleTrigger,
     SetVariableAction,
     StartPollAction,
     StartRaffleAction,
     StopMediaAction,
+    TwitchEventTrigger,
+    UniqueMessageTrigger,
     UserFunctionAction,
     VariableCompareTrigger,
+    ViewerCountTrigger,
     split_call_args,
 )
 
@@ -124,6 +139,16 @@ class DslError(Exception):
         super().__init__(message)
         self.code = code
         self.params = params or {}
+
+
+def _require_ai(bot: "InteractiveBot") -> None:
+    """AI rules are invalid unless a provider is enabled and approved."""
+    if not getattr(bot, "ai_enabled", False):
+        raise DslError(
+            "ai_not_configured",
+            "No existing AI: connect and approve an AI provider in Settings "
+            "before using this rule.",
+        )
 
 
 @dataclass
@@ -215,12 +240,28 @@ def _number_value(text: str, what: str = "number") -> float:
                        params={"value": text.strip()}) from None
 
 
+def _num_text(value: float) -> str:
+    """Format a parsed number without a pointless ``.0`` suffix."""
+    return f"{value:g}"
+
+
 def _int_value(text: str, what: str = "whole number") -> int:
     value = _number_value(text, what)
     if value != int(value):
         raise DslError("bad_number", f"Expected a {what} here.",
                        params={"value": text.strip()})
     return int(value)
+
+
+_COMPARISON_OPERATORS = {
+    "at least": ">=", "is": "=", "are": "=",
+    "at most": "<=", "more than": ">", "less than": "<",
+    "exactly": "=", ">=": ">=", "<=": "<=", ">": ">", "<": "<", "=": "=",
+}
+
+
+def _comparison_operator(text: str) -> str:
+    return _COMPARISON_OPERATORS.get(text.strip().lower(), ">=")
 
 
 # ---------------------------------------------------------------------------
@@ -392,6 +433,82 @@ def _parse_condition(text: str, bot: "InteractiveBot") -> Trigger:
 
     if lower in ("always", "every message", "any message", "anyone speaks"):
         return AlwaysTrigger()
+
+    # --- game bridge events -----------------------------------------
+    match = re.fullmatch(
+        r'game event\s+"([^"]+)"(?:\s+(?:from|by)\s+"([^"]+)")?', text, re.I)
+    if match:
+        return EventGameTrigger(match.group(1).strip(), (match.group(2) or "").strip())
+
+    # --- speech -----------------------------------------------------
+    match = re.fullmatch(r'i say\s+"([^"]+)"', text, re.I)
+    if match:
+        return SaidWordTrigger(match.group(1))
+
+    # --- twitch eventsub -------------------------------------------
+    match = re.fullmatch(
+        rf"viewers?\s+(?:are\s+)?(at least|at most|more than|less than|"
+        rf"exactly|is|are|>=|<=|>|<|=)\s+({NUMBER})", lower)
+    if match:
+        operator = _comparison_operator(match.group(1))
+        return ViewerCountTrigger(bot, operator,
+                                  _int_value(match.group(2), "viewer count"))
+    match = re.fullmatch(r"(?:someone|anyone)\s+(?:subscribes|subs)", lower)
+    if match:
+        return TwitchEventTrigger("subscribe")
+    match = re.fullmatch(
+        rf"(?:someone|anyone)\s+(?:subscribes|subs)\s+at\s+tier\s+({NUMBER})",
+        lower)
+    if match:
+        return TwitchEventTrigger(
+            "subscribe", _int_value(match.group(1), "subscription tier"))
+    match = re.fullmatch(
+        rf"(?:a\s+)?raid\s+arrives?(?:\s+with\s+at\s+least\s+({NUMBER})\s+"
+        rf"viewers?)?", lower)
+    if match:
+        minimum = _int_value(match.group(1), "viewer count") \
+            if match.group(1) else 0
+        return TwitchEventTrigger("raid", minimum)
+    match = re.fullmatch(
+        rf"(?:someone|anyone)\s+cheers?(?:\s+at\s+least\s+({NUMBER})\s+bits?)?",
+        lower)
+    if match:
+        minimum = _int_value(match.group(1), "bit count") \
+            if match.group(1) else 0
+        return TwitchEventTrigger("cheer", minimum)
+
+    # --- text helpers ----------------------------------------------
+    if lower in ("message is unique", "a unique message", "unique message"):
+        return UniqueMessageTrigger(bot)
+    match = re.fullmatch(
+        rf"(?:the\s+)?emoji\s+count\s+(?:is\s+)?"
+        rf"(at least|at most|more than|less than|exactly|>=|<=|>|<|=)\s*"
+        rf"({NUMBER})", lower)
+    if match:
+        return EmojiCountTrigger(
+            _comparison_operator(match.group(1)),
+            _int_value(match.group(2), "emoji count"))
+    match = re.fullmatch(
+        r'message feels\s+"(positive|negative|neutral)"', lower)
+    if not match:
+        match = re.fullmatch(r"message feels (positive|negative|neutral)", lower)
+    if match:
+        return SentimentTrigger(match.group(1))
+    match = re.fullmatch(
+        r'ai judges\s+"([^"]+)"'
+        r'(?:\s+is\s+"([^"]+)")?'
+        r'(?:\s+from\s+"([^"]+)")?', lower)
+    if match:
+        _require_ai(bot)
+        return AIJudgeTrigger(bot, match.group(1), match.group(2) or "yes",
+                              match.group(3) or "")
+    match = re.fullmatch(
+        r'ai says ([\w-]+) to\s+"([^"]+)"'
+        r'(?:\s+from\s+"([^"]+)")?', lower)
+    if match:
+        _require_ai(bot)
+        return AIJudgeTrigger(bot, match.group(2), match.group(1),
+                              match.group(3) or "")
 
     # --- message number --------------------------------------------
     match = re.fullmatch(rf"every\s+({NUMBER})\s+messages?", lower)
@@ -594,34 +711,78 @@ def _read_reason(cursor: _Cursor) -> str:
     return "Chat chaos"
 
 
+def _tag(action: Action, block_type: str, **fields: Any) -> Action:
+    """Remember the block this DSL action came from.
+
+    Several action factories return closures, so their arguments cannot be
+    inspected later.  The block preview ("Block view" / "Use in block editor")
+    uses this little annotation to rebuild the matching editor blocks.
+    """
+    action.dsl_meta = {"type": block_type, "fields": fields}  # type: ignore[attr-defined]
+    return action
+
+
 def _parse_action(text: str, bot: "InteractiveBot",
                   functions: dict[str, UserFunctionAction] | None = None
                   ) -> Action:
     cursor = _Cursor(_tokenise(text))
     first = cursor.word()
 
-    if first in ("call", "run") or (first == "do"
-                                    and cursor.peek_word(1) != "send"):
+    if (first == "call"
+            or (first == "run"
+                and cursor.peek_word(1) not in ("code", "python"))
+            or (first == "do" and cursor.peek_word(1) != "send")):
         return _parse_function_call(text, functions or {}, first)
+
+    if first == "ask" and cursor.peek_word(1) == "ai":
+        _require_ai(bot)
+        cursor.accept("ask")
+        cursor.accept("ai")
+        prompt = cursor.text("the prompt")
+        save_to = ""
+        system = ""
+        while not cursor.done():
+            if cursor.accept("saving", "save"):
+                cursor.accept("result")
+                cursor.accept("in", "to")
+                save_to = cursor.text("the variable name")
+            elif cursor.accept("with", "using"):
+                cursor.accept("system")
+                system = cursor.text("the system prompt")
+            else:
+                raise DslError(
+                    "unexpected_text",
+                    f"Unexpected '{cursor.peek().value}' in the AI action.")
+        return AIGenerateAction(bot, prompt, save_to=save_to, system=system)
+
+    if first == "send" and cursor.peek_word(1) == "game":
+        cursor.accept("send")
+        cursor.accept("game")
+        name = cursor.text("the game command name")
+        args = ""
+        if cursor.accept("with"):
+            args = cursor.text("the command arguments")
+        cursor.finish()
+        return GameCommandAction(name, args)
 
     if first in ("reply", "respond"):
         cursor.accept(first)
         value = cursor.text("the reply text")
         cursor.finish()
-        return reply(value)
+        return _tag(reply(value), "act_reply", TEXT=value)
 
     if first == "say":
         cursor.accept("say")
         value = cursor.text("the chat message")
         cursor.finish()
-        return send_chat(value)
+        return _tag(send_chat(value), "act_send_chat", TEXT=value)
 
     if first == "send" and cursor.peek_word(1) != "http":
         cursor.accept("send")
         cursor.accept("chat")
         value = cursor.text("the chat message")
         cursor.finish()
-        return send_chat(value)
+        return _tag(send_chat(value), "act_send_chat", TEXT=value)
 
     if first == "announce":
         cursor.accept("announce")
@@ -630,7 +791,8 @@ def _parse_action(text: str, bot: "InteractiveBot",
         if cursor.accept("as", "in"):
             color = cursor.option(COLORS, "the colour")
         cursor.finish()
-        return announce(value, color=color)
+        return _tag(announce(value, color=color), "act_announce",
+                    TEXT=value, COLOR=color)
 
     if first == "shoutout":
         cursor.accept("shoutout")
@@ -639,7 +801,7 @@ def _parse_action(text: str, bot: "InteractiveBot",
         else:
             value = cursor.text("the user name")
         cursor.finish()
-        return shoutout(value)
+        return _tag(shoutout(value), "act_shoutout", USER=value)
 
     if first == "ban":
         cursor.accept("ban")
@@ -647,11 +809,12 @@ def _parse_action(text: str, bot: "InteractiveBot",
         if cursor.accept("sender", "author", "them"):
             reason = _read_reason(cursor)
             cursor.finish()
-            return ban_author(reason)
+            return _tag(ban_author(reason), "act_ban_author", REASON=reason)
         user = cursor.text("the user name")
         reason = _read_reason(cursor)
         cursor.finish()
-        return ban_user(user, reason)
+        return _tag(ban_user(user, reason), "act_ban_user",
+                    USER=user, REASON=reason)
 
     if first == "timeout":
         cursor.accept("timeout")
@@ -663,15 +826,19 @@ def _parse_action(text: str, bot: "InteractiveBot",
         reason = _read_reason(cursor)
         cursor.finish()
         if target:
-            return timeout_author(int(seconds), reason)
-        return timeout_user(user, int(seconds), reason)
+            return _tag(timeout_author(int(seconds), reason),
+                        "act_timeout_author", SECONDS=int(seconds),
+                        REASON=reason)
+        return _tag(timeout_user(user, int(seconds), reason),
+                    "act_timeout_user", USER=user, SECONDS=int(seconds),
+                    REASON=reason)
 
     if first == "unban":
         cursor.accept("unban")
         cursor.accept("user")
         user = cursor.text("the user name")
         cursor.finish()
-        return unban_user(user)
+        return _tag(unban_user(user), "act_unban_user", USER=user)
 
     if first == "delete":
         cursor.accept("delete")
@@ -685,7 +852,7 @@ def _parse_action(text: str, bot: "InteractiveBot",
         cursor.accept("the")
         cursor.expect("message")
         cursor.finish()
-        return delete_message()
+        return _tag(delete_message(), "act_delete_message")
 
     if first in ("show", "hide"):
         return _parse_show(cursor)
@@ -707,15 +874,18 @@ def _parse_action(text: str, bot: "InteractiveBot",
         if cursor.accept("media", "video", "images"):
             cursor.finish()
             return ClearMediaAction()
+        if cursor.accept("canvas", "drawing"):
+            cursor.finish()
+            return CanvasClearAction()
         raise DslError("bad_action",
                        "Write 'clear overlay' or 'clear media' here.")
 
     if first == "stop":
         cursor.accept("stop")
-        if cursor.accept("media", "video", "sound", "audio"):
+        if cursor.accept("media", "video", "sound", "audio", "obs"):
             cursor.finish()
             return StopMediaAction()
-        raise DslError("bad_action", "Write 'stop media' here.")
+        raise DslError("bad_action", "Write 'stop media' or 'stop obs' here.")
 
     if first == "switch" or (first == "change"
                               and cursor.peek_word(1) not in
@@ -726,7 +896,7 @@ def _parse_action(text: str, bot: "InteractiveBot",
         cursor.accept("to")
         scene = cursor.text("the scene name")
         cursor.finish()
-        return obs_scene(scene)
+        return _tag(obs_scene(scene), "act_obs_scene", SCENE=scene)
 
     if first == "set":
         return _parse_set(cursor, bot)
@@ -742,13 +912,81 @@ def _parse_action(text: str, bot: "InteractiveBot",
             cursor.accept("voice")
             voice = cursor.text("the voice name")
         cursor.finish()
-        return speak(value, voice=voice)
+        return _tag(speak(value, voice=voice), "act_speak",
+                    TEXT=value, VOICE=voice)
 
     if first == "wait":
         cursor.accept("wait")
         seconds = cursor.number("duration in seconds")
         cursor.finish()
-        return wait_action(seconds)
+        return _tag(wait_action(seconds), "act_wait", SECONDS=seconds)
+
+    if first == "draw":
+        if cursor.peek_word(1) in ("giveaway", "raffle"):
+            return _parse_game(cursor)
+        cursor.accept("draw")
+        shape = cursor.accept("pixel", "rect", "line", "text")
+        if shape is None:
+            raise DslError(
+                "bad_action",
+                "Write 'draw pixel at X Y', 'draw rect ...', 'draw line ...' "
+                "or 'draw text \"...\" at X Y'.")
+        text_value = ""
+        if shape == "text" and cursor.peek() and cursor.peek().kind == "string":
+            text_value = cursor.text("the canvas text")
+        cursor.expect("at")
+        x = _num_text(cursor.number("the X coordinate"))
+        y = _num_text(cursor.number("the Y coordinate"))
+        width = height = size = "0"
+        color = "#a970ff"
+        while not cursor.done():
+            if cursor.accept("width"):
+                width = _num_text(cursor.number("the width"))
+            elif cursor.accept("height"):
+                height = _num_text(cursor.number("the height"))
+            elif cursor.accept("size"):
+                size = _num_text(cursor.number("the size"))
+            elif cursor.accept("color", "colour"):
+                color = cursor.text("the colour")
+            elif cursor.accept("text"):
+                text_value = cursor.text("the canvas text")
+            else:
+                raise DslError(
+                    "unexpected_text",
+                    f"Unexpected '{cursor.peek().value}' in the draw action.")
+        cursor.finish()
+        return CanvasDrawAction(shape, color, x=x, y=y, width=width,
+                                height=height, size=size, text=text_value)
+
+    if first == "obs":
+        cursor.accept("obs")
+        if cursor.accept("request"):
+            request_name = cursor.text("the OBS request name")
+            fields = ""
+            if cursor.accept("with", "fields"):
+                fields = cursor.text("the JSON fields")
+            cursor.finish()
+            return ObsRequestAction(request_name, fields)
+        if cursor.accept("stop"):
+            cursor.finish()
+            return StopMediaAction()
+        raise DslError("bad_action",
+                       "Write 'obs request \"Name\" with \"{...}\"' or "
+                       "'stop obs' here.")
+
+    if first in ("run", "python"):
+        verb = cursor.accept("run", "python")
+        if verb == "run":
+            cursor.accept("code", "python")
+        value = cursor.text("the Python code")
+        cursor.finish()
+        try:
+            return PythonCodeAction(value)
+        except SyntaxError as exc:
+            raise DslError(
+                "bad_python",
+                f"Python syntax error: {exc.msg} (line {exc.lineno}).",
+            ) from None
 
     if first == "log":
         cursor.accept("log")
@@ -757,7 +995,8 @@ def _parse_action(text: str, bot: "InteractiveBot",
         if cursor.accept("as"):
             level = cursor.option(tuple(LEVELS), "the log level")
         cursor.finish()
-        return log_message(value, LEVELS[level])
+        return _tag(log_message(value, LEVELS[level]), "act_log",
+                    TEXT=value, LEVEL=level)
 
     if first in ("start", "draw", "cancel", "end"):
         return _parse_game(cursor)
@@ -838,8 +1077,10 @@ def _parse_show(cursor: _Cursor) -> Action:
             cursor.accept("scene")
             scene = cursor.text("the scene name")
         cursor.finish()
-        return set_source_visibility(name, verb == "show",
-                                     scene=scene or None)
+        return _tag(set_source_visibility(name, verb == "show",
+                                          scene=scene or None),
+                    "act_obs_source", STATE=verb, SOURCE=name,
+                    SCENE=scene or "")
 
     if what == "text":
         value = cursor.text("the text")
@@ -856,8 +1097,10 @@ def _parse_show(cursor: _Cursor) -> Action:
             else:
                 raise DslError("unexpected_text",
                                f"Unexpected '{cursor.peek().value}' here.")
-        return show_text(value, duration=duration, position=position,
-                         style=style)
+        return _tag(show_text(value, duration=duration, position=position,
+                              style=style),
+                    "act_show_text", TEXT=value, DURATION=duration,
+                    POSITION=position, STYLE=style)
 
     if what == "alert":
         value = cursor.text("the alert text")
@@ -871,7 +1114,9 @@ def _parse_show(cursor: _Cursor) -> Action:
             else:
                 raise DslError("unexpected_text",
                                f"Unexpected '{cursor.peek().value}' here.")
-        return show_alert(value, duration=duration, title=title)
+        return _tag(show_alert(value, duration=duration, title=title),
+                    "act_show_alert", TEXT=value, DURATION=duration,
+                    TITLE=title)
 
     if what == "image":
         value = cursor.text("the image file or URL")
@@ -888,8 +1133,10 @@ def _parse_show(cursor: _Cursor) -> Action:
             else:
                 raise DslError("unexpected_text",
                                f"Unexpected '{cursor.peek().value}' here.")
-        return show_image(value, duration=duration, position=position,
-                          size=size)
+        return _tag(show_image(value, duration=duration, position=position,
+                               size=size),
+                    "act_show_image", PATH=value, DURATION=duration,
+                    POSITION=position, SIZE=size)
 
     if what == "video":
         value = cursor.text("the video file or URL")
@@ -906,8 +1153,11 @@ def _parse_show(cursor: _Cursor) -> Action:
             else:
                 raise DslError("unexpected_text",
                                f"Unexpected '{cursor.peek().value}' here.")
-        return show_video(value, duration=duration, position=position,
-                          volume=volume)
+        return _tag(show_video(value, duration=duration, position=position,
+                               volume=volume),
+                    "act_show_video", PATH=value, DURATION=duration,
+                    POSITION=position,
+                    VOLUME=(80 if volume is None else volume * 100))
 
     raise DslError("bad_action",
                    "Write 'show text', 'show alert', 'show image', "
@@ -943,8 +1193,11 @@ def _parse_play(cursor: _Cursor) -> Action:
                            f"Unexpected '{cursor.peek().value}' here.")
     if kind in ("sound", "audio"):
         kind = "audio"
-    return play_media(value, kind=kind, source=source, volume=volume,
-                      duration=duration, position=position, title=title)
+    return _tag(play_media(value, kind=kind, source=source, volume=volume,
+                           duration=duration, position=position, title=title),
+                "act_play_media", PATH=value, SOURCE=source,
+                VOLUME=(80 if volume is None else volume * 100),
+                DURATION=duration, POSITION=position, TITLE=title)
 
 
 def _parse_set(cursor: _Cursor, bot: "InteractiveBot") -> Action:
@@ -977,7 +1230,8 @@ def _parse_set(cursor: _Cursor, bot: "InteractiveBot") -> Action:
             cursor.accept("source")
             source = cursor.text("the OBS source name")
         cursor.finish()
-        return set_obs_text(value, source=source or None)
+        return _tag(set_obs_text(value, source=source or None),
+                    "act_obs_text", SOURCE=source or "", TEXT=value)
     if cursor.accept("variable"):
         name = cursor.text("the variable name")
         cursor.expect("to")
@@ -1150,6 +1404,55 @@ def _compile_block(lines: list[_Line], start: int, indent: int,
                     line=entry.number))
                 continue
             actions.append(RepeatAction(times, inner))
+            continue
+        if lower in ("random branch:", "chance:", "weighted random:"):
+            branch_indent = _next_indent(lines, index + 1, indent)
+            if branch_indent is None:
+                program.issues.append(Issue(
+                    "error", "dsl_empty_block",
+                    message="The random branch block has no branches.",
+                    line=entry.number))
+                index += 1
+                continue
+            branches: list[tuple[float, Action | None]] = []
+            index += 1
+            while index < len(lines) and lines[index].indent == branch_indent:
+                branch = lines[index]
+                match = re.fullmatch(
+                    r"(\d+(?:[.,]\d+)?)\s*%\s*:", branch.text)
+                if not match:
+                    program.issues.append(Issue(
+                        "error", "dsl_bad_block",
+                        message="Write a branch as '70%:' here.",
+                        line=branch.number))
+                    index += 1
+                    continue
+                weight = float(match.group(1).replace(",", "."))
+                action_indent = _next_indent(lines, index + 1, branch_indent)
+                if action_indent is None:
+                    program.issues.append(Issue(
+                        "error", "dsl_empty_block",
+                        message="This random branch has no actions.",
+                        line=branch.number))
+                    index += 1
+                    continue
+                inner, index = _compile_block(
+                    lines, index + 1, action_indent, bot, program, functions)
+                if inner is None:
+                    program.issues.append(Issue(
+                        "error", "dsl_empty_block",
+                        message="This random branch has no actions.",
+                        line=branch.number))
+                    continue
+                branches.append((weight, inner))
+            if len(branches) < 2:
+                program.issues.append(Issue(
+                    "error", "dsl_bad_block",
+                    message="A random branch block needs at least two "
+                            "branches, for example '70%:' and '30%:'.",
+                    line=entry.number))
+                continue
+            actions.append(RandomBranchAction(branches=branches))
             continue
         if lower.startswith("if "):
             condition_text = entry.text[3:].strip()
@@ -1424,6 +1727,7 @@ def compile_dsl(bot: "InteractiveBot", source: str) -> CompiledProgram:
             })
         index = next_index
 
+    program.functions = list(functions.values())
     return program
 
 def _rule_name(header: str, number: int) -> str:

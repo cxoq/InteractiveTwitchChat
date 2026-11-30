@@ -7,6 +7,7 @@ import json
 import logging
 import logging.handlers
 import os
+import re
 import subprocess
 import sys
 import time
@@ -19,13 +20,19 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from .. import __version__
-from ..bot import InteractiveBot
+from ..ai import AIClient, AIError
+from ..bot import InteractiveBot, _ai_settings
 from ..config import Config, ConfigError
 from ..dicts import DictStore
 from ..events import ChatMessage
 from ..media import guess_kind
+from ..obs import OBSController
+from ..overlay import OverlayServer
+from ..profiles import ProfileStore
 from ..simulate import ChatSimulator
 from . import VERSION
+from .agent import (AGENT_SYSTEM, agent_prompt, parse_agent_reply,
+                    plan_to_workspace)
 from .compiler import CompiledProgram, compile_program
 from .config_store import (
     config_to_dict,
@@ -104,6 +111,12 @@ class StudioRuntime:
         # dashboard.  Writes are flushed by the state loop instead of on every
         # chat message, which keeps busy channels cheap.
         self.dict_store = DictStore(self.data_dir / "dicts.json", autosave=False)
+        # Viewer profiles live in SQLite; the preview and live bots share one
+        # store so the dashboard always shows the same numbers.
+        self.profile_store = ProfileStore(self.data_dir / "profiles.db")
+        if not self.profile_store.persistent:
+            log.warning("Viewer profiles are temporary this session: %s",
+                        self.profile_store.error or "database unavailable")
         self.rules_enabled = bool(self.ui.get("rulesEnabled", True))
         self.disabled_rules: set[str] = {
             str(name) for name in (self.ui.get("disabledRules") or [])
@@ -130,6 +143,10 @@ class StudioRuntime:
         self._file_handler: logging.Handler | None = None
         self.on_quit: Callable[[], None] | None = None
         self._shutting_down = False
+        # Overlay running for the dashboard test buttons even when the bot is
+        # stopped.  The live bot has its own OverlayServer; this one is only
+        # used when no bot owns the port.
+        self.test_overlay: OverlayServer | None = None
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -150,7 +167,9 @@ class StudioRuntime:
     async def shutdown(self) -> None:
         self._shutting_down = True
         await self.stop_bot()
+        await self.stop_test_overlay()
         self.dict_store.flush()
+        self.profile_store.close()
         if self.state_task:
             self.state_task.cancel()
             await asyncio.gather(self.state_task, return_exceptions=True)
@@ -273,6 +292,8 @@ class StudioRuntime:
                 "mediaDir": str(self.data_dir / "media"),
                 "overlayAssets": str(overlay_assets_dir()),
                 "frozen": bool(getattr(sys, "frozen", False)),
+                "profilesPersistent": bool(self.profile_store.persistent),
+                "profilesError": self.profile_store.error,
             },
             "ui": dict(self.ui),
             "bot": {
@@ -282,8 +303,13 @@ class StudioRuntime:
                 "chatConnected": chat_connected,
                 "chatName": (bot.chat.nickname if bot and bot.chat else ""),
                 "obsConnected": bool(bot and bot.obs.connected),
-                "overlayStarted": bool(bot and bot.overlay.started),
-                "overlayClients": int(stats.get("overlay_clients", 0)),
+                "overlayStarted": bool((bot and bot.overlay.started)
+                                       or (self.test_overlay
+                                           and self.test_overlay.started)),
+                "overlayTestRunning": bool(self.test_overlay
+                                           and self.test_overlay.started),
+                "overlayClients": int(stats.get("overlay_clients", 0))
+                + (len(self.test_overlay._clients) if self.test_overlay else 0),
                 "messages": int(stats.get("messages", 0)),
                 "uptime": float(stats.get("uptime", 0)),
                 "rules": int(stats.get("rules", 0)),
@@ -317,6 +343,7 @@ class StudioRuntime:
             "rules": self._rule_rows(),
             "rulesEnabled": bool(self.rules_enabled),
             "dicts": self.dict_store.summary(),
+            "ai": self.ai_status(),
             "features": {
                 "nativeWindow": bool(os.environ.get("ITC_NATIVE_WINDOW") == "1"),
             },
@@ -414,6 +441,8 @@ class StudioRuntime:
             return {"ok": False, "error": "Unknown mode."}
         if self.session and self.session.running:
             await self.stop_bot()
+        # The bot owns the overlay port; stop the dashboard test overlay first.
+        await self.stop_test_overlay()
 
         config = load_config(self.data_dir)
         if mode == "live":
@@ -584,6 +613,20 @@ class StudioRuntime:
             self._feed("notice", text="Twitch chat disconnected; reconnecting")
             self._broadcast("state", state=self.state())
 
+        def on_moderation(data: Any) -> None:
+            if not isinstance(data, dict):
+                return
+            self._feed(
+                "moderation",
+                action=str(data.get("action", "")),
+                user=str(data.get("user", "")),
+                ok=bool(data.get("ok", False)),
+                duration=data.get("duration"),
+                reason=str(data.get("reason", "")),
+                text=str(data.get("text", "")),
+                dry_run=bool(data.get("dry_run", False)),
+            )
+
         def on_media(item: Any) -> None:
             if isinstance(item, (list, tuple)):
                 item = item[0] if item else None
@@ -600,6 +643,7 @@ class StudioRuntime:
         events.on("chat_disconnected", on_chat_disconnected)
         events.on("media_queued", on_media)
         events.on("media_started", on_media)
+        events.on("moderation", on_moderation)
 
     # ------------------------------------------------------------------
     # Program
@@ -609,6 +653,8 @@ class StudioRuntime:
         bot = InteractiveBot(config)
         bot.vars = {}
         bot.dicts = self.dict_store
+        bot.profiles = self.profile_store
+        bot._owns_profiles = False
         return bot
 
     def _compiler_bot(self) -> InteractiveBot:
@@ -806,6 +852,67 @@ class StudioRuntime:
         return self.validate_program_workspace(workspace)
 
     # ------------------------------------------------------------------
+    # AI agent
+    # ------------------------------------------------------------------
+    def ai_client(self) -> AIClient:
+        return AIClient(_ai_settings(self.config))
+
+    def ai_status(self) -> dict[str, Any]:
+        """Public AI state - never includes keys."""
+        enabled = bool(getattr(self.config.ai, "enabled", False))
+        client = self.ai_client()
+        provider = client.settings.resolve_provider()
+        return {
+            "enabled": enabled,
+            "connected": bool(enabled and client.enabled),
+            "provider": provider,
+            "model": client.settings.resolved_model(),
+        }
+
+    async def agent_generate(self, prompt: str) -> dict[str, Any]:
+        text = str(prompt or "").strip()
+        if not text:
+            return {"ok": False, "error": "Describe what the rule should do."}
+        status = self.ai_status()
+        if not status["connected"]:
+            return {
+                "ok": False,
+                "code": "ai_not_configured",
+                "error": "No existing AI: connect and approve an AI provider "
+                         "in Settings first.",
+                "ai": status,
+            }
+        client = self.ai_client()
+        try:
+            answer = await client.generate(
+                agent_prompt(text), system=AGENT_SYSTEM,
+                max_tokens=max(800, int(client.settings.max_tokens)),
+            )
+        except AIError as exc:
+            return {"ok": False, "code": "ai_error", "error": str(exc),
+                    "ai": status}
+        data = parse_agent_reply(answer)
+        if not data:
+            return {
+                "ok": False, "code": "ai_bad_reply",
+                "error": "The AI did not return usable JSON. Try rephrasing.",
+                "raw": answer[:1200], "ai": status,
+            }
+        workspace = plan_to_workspace(data.get("plan") or {})
+        issues: list[dict[str, Any]] = []
+        if workspace:
+            compiled = compile_program(self._compiler_bot(), workspace)
+            issues = [issue.to_dict() for issue in compiled.issues]
+        return {
+            "ok": True,
+            "reply": str(data.get("reply") or ""),
+            "code": str(data.get("code") or ""),
+            "workspace": workspace,
+            "issues": issues,
+            "ai": status,
+        }
+
+    # ------------------------------------------------------------------
     # Config
     # ------------------------------------------------------------------
     def get_config(self) -> dict[str, Any]:
@@ -971,13 +1078,154 @@ class StudioRuntime:
     def open_media_dir(self) -> None:
         _open_path(self._media_root())
 
-    def open_overlay(self) -> str:
-        url = self.config.overlay.base_url
+    async def ensure_test_overlay(self) -> tuple[OverlayServer | None, str]:
+        """Return a running overlay, starting a test one if needed.
+
+        The live bot starts its own overlay.  When no bot is running (or the
+        bot was started without the overlay), the dashboard can still start an
+        overlay on its own so photos, alerts and OBS can be tested before a
+        real stream.
+        """
+        session = self.session
+        bot = session.bot if session and session.running else None
+        if bot is not None and bot.overlay.started:
+            return bot.overlay, ""
+        if self.test_overlay is not None and self.test_overlay.started:
+            return self.test_overlay, ""
+        try:
+            config = load_config(self.data_dir)
+        except ConfigError as exc:
+            return None, str(exc)
+        overlay = OverlayServer(config, config.assets_dir, config.media_dir)
+        try:
+            await overlay.start()
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Could not start the test overlay")
+            return None, str(exc) or exc.__class__.__name__
+        self.test_overlay = overlay
+        log.info("Test overlay started at %s", config.overlay.browser_source_url)
+        self._feed("notice", text="Overlay test server started")
+        return overlay, ""
+
+    async def stop_test_overlay(self) -> None:
+        overlay = self.test_overlay
+        self.test_overlay = None
+        if overlay is not None:
+            await overlay.stop()
+
+    def overlay_url(self) -> str:
+        config = self.config
+        try:
+            config = load_config(self.data_dir)
+        except ConfigError:
+            pass
+        return config.overlay.browser_source_url
+
+    async def open_overlay(self) -> dict[str, Any]:
+        overlay, error = await self.ensure_test_overlay()
+        if overlay is None:
+            return {"ok": False, "error": error}
+        url = self.overlay_url()
         try:
             webbrowser.open(url)
-        except Exception:
+        except Exception:  # noqa: BLE001
             log.debug("Could not open the overlay browser", exc_info=True)
-        return url
+        return {"ok": True, "url": url, "clients": len(overlay._clients)}
+
+    async def test_overlay_media(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Push a sample photo, video, alert or text to the overlay."""
+        overlay, error = await self.ensure_test_overlay()
+        if overlay is None:
+            return {"ok": False, "error": error}
+        kind = str(payload.get("kind") or "alert")
+        text = str(payload.get("text") or "This is a Studio test alert!")
+        try:
+            duration = float(payload.get("duration") or 5)
+        except (TypeError, ValueError):
+            duration = 5.0
+        relative = str(payload.get("path") or "")
+        if kind in ("image", "video"):
+            if relative:
+                url = "/media/" + quote(relative)
+            elif kind == "image":
+                url = "/assets/test-card.svg"
+            else:
+                return {"ok": False,
+                        "error": "Choose an uploaded video in the media list first."}
+            if kind == "image":
+                await overlay.show_image(url, duration=duration,
+                                         position="center")
+            else:
+                await overlay.show_media(url, kind="video",
+                                         duration=duration, position="center")
+        elif kind == "text":
+            await overlay.show_text(text, duration=duration, position="bottom")
+        elif kind == "clear":
+            await overlay.clear()
+        else:
+            await overlay.show_alert(text, duration=duration,
+                                     title=str(payload.get("title") or "Test"))
+        clients = len(overlay._clients)
+        self._feed("media", text=f"Overlay test: {kind} ({clients} overlay client(s))")
+        return {"ok": True, "clients": clients}
+
+    async def test_obs(self) -> dict[str, Any]:
+        """Connect to OBS with the saved settings and report the result."""
+        try:
+            config = load_config(self.data_dir)
+        except ConfigError as exc:
+            return {"ok": False, "error": str(exc)}
+        if not config.obs.enabled:
+            return {"ok": False, "error": "OBS is disabled in Settings."}
+        controller = OBSController(config.obs)
+        try:
+            connected = await controller.connect()
+            if not connected:
+                return {"ok": False,
+                        "error": "Could not reach OBS. Is OBS running and is "
+                                 "Tools > WebSocket Server enabled?"}
+            try:
+                scene = await controller.current_scene()
+            except Exception:  # noqa: BLE001
+                scene = ""
+            return {"ok": True, "scene": scene or "",
+                    "url": config.obs.url}
+        except Exception as exc:  # noqa: BLE001
+            log.exception("OBS connection test failed")
+            return {"ok": False, "error": str(exc) or exc.__class__.__name__}
+        finally:
+            await controller.disconnect()
+
+    async def simulate_message(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Send one fake chat message from a chosen viewer (simulation only)."""
+        session = self.session
+        if session is None or not session.running:
+            return {"ok": False,
+                    "error": "Start a simulation first (Dashboard > Simulate)."}
+        if session.mode != "simulate":
+            return {"ok": False,
+                    "error": "Test messages are only available in simulation mode."}
+        text = str(payload.get("text") or "").strip()
+        if not text:
+            return {"ok": False, "error": "Write a message first."}
+        user = str(payload.get("user") or "test_viewer").strip().lstrip("@")
+        user = re.sub(r"[^A-Za-z0-9_]+", "_", user) or "test_viewer"
+        role = str(payload.get("role") or "viewer")
+        message = ChatMessage(
+            channel=session.bot.channel,
+            user_login=user.lower(),
+            content=text,
+            display_name=str(payload.get("display_name") or user),
+            user_id=f"test-{user.lower()}",
+            message_id=f"studio-test-{int(time.time() * 1000)}",
+            is_broadcaster=role == "broadcaster",
+            is_mod=role == "mod",
+            is_subscriber=role in ("sub", "broadcaster"),
+            timestamp=datetime.now(),
+            tags={"simulated": "1"},
+        )
+        await session.bot.handle_message(message)
+        return {"ok": True, "user": user, "text": text}
 
     def refresh_program_state(self) -> None:
         try:

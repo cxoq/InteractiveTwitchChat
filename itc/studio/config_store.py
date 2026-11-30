@@ -11,13 +11,17 @@ from typing import Any
 import yaml
 
 from ..config import (
+    AIConfig,
+    BridgeConfig,
     CommandsConfig,
     Config,
     ConfigError,
+    EventSubConfig,
     LoggingConfig,
     MediaConfig,
     OBSConfig,
     OverlayConfig,
+    SpeechConfig,
     TTSConfig,
     TwitchConfig,
     _build,
@@ -94,6 +98,10 @@ def config_to_dict(config: Config) -> dict[str, Any]:
         "commands": asdict(config.commands),
         "tts": asdict(config.tts),
         "logging": asdict(config.logging),
+        "bridge": asdict(config.bridge),
+        "speech": asdict(config.speech),
+        "eventsub": asdict(config.eventsub),
+        "ai": asdict(config.ai),
         "dry_run": config.dry_run,
     }
 
@@ -121,6 +129,10 @@ def save_config(data_dir: Path, payload: dict[str, Any]) -> Config:
         "commands": (CommandsConfig, merged.get("commands")),
         "tts": (TTSConfig, merged.get("tts")),
         "logging": (LoggingConfig, merged.get("logging")),
+        "bridge": (BridgeConfig, merged.get("bridge")),
+        "speech": (SpeechConfig, merged.get("speech")),
+        "eventsub": (EventSubConfig, merged.get("eventsub")),
+        "ai": (AIConfig, merged.get("ai")),
     }
     built: dict[str, Any] = {}
     for name, (cls, value) in sections.items():

@@ -73,6 +73,8 @@
       <span><span class="en">Both editors</span><span class="tr">İki editör</span></span>
       <a class="side-link" href="#placeholders"><span class="en">Text placeholders</span><span class="tr">Metin yer tutucuları</span></a>
       <a class="side-link" href="#media"><span class="en">Media and overlay</span><span class="tr">Medya ve kaplama</span></a>
+      <a class="side-link" href="#games"><span class="en">Game integration (Minecraft)</span><span class="tr">Oyun entegrasyonu (Minecraft)</span></a>
+      <a class="side-link" href="#ai-agent"><span class="en">AI helper and agent</span><span class="tr">Yapay zekâ yardımcısı ve ajan</span></a>
       <a class="side-link" href="#shortcuts"><span class="en">Keyboard shortcuts</span><span class="tr">Klavye kısayolları</span></a>
       <a class="side-link" href="#troubleshooting"><span class="en">Troubleshooting</span><span class="tr">Sorun giderme</span></a>
     </div>
@@ -187,9 +189,14 @@
 
         <h3><span class="en">OBS</span><span class="tr">OBS</span></h3>
         <p>
-          <span class="en">Install the OBS WebSocket plugin (OBS 28 and newer include it). In OBS open <em>Tools → WebSocket Server Settings</em>, enable the server and note the port and password. Enter the same values in Settings. Rules that switch scenes or change text sources will now work.</span>
-          <span class="tr">OBS WebSocket eklentisini kurun (OBS 28 ve sonrasında hazır gelir). OBS'te <em>Araçlar → WebSocket Sunucu Ayarları</em> bölümünü açın, sunucuyu etkinleştirin; portu ve şifreyi not edin. Aynı değerleri Ayarlar'a girin. Sahne değiştiren veya metin kaynağı güncelleyen kurallar artık çalışır.</span>
+          <span class="en">Install the OBS WebSocket plugin (OBS 28 and newer include it). In OBS open <em>Tools → WebSocket Server Settings</em>, enable the server and note the host (<code>127.0.0.1</code>), port (usually <code>4455</code>) and password. Enter the same values in Settings and press <strong>Test OBS connection</strong> on the Dashboard — the answer shows the active scene when the login works. Rules that switch scenes or change text sources will then work.</span>
+          <span class="tr">OBS WebSocket eklentisini kurun (OBS 28 ve sonrasında hazır gelir). OBS'te <em>Araçlar → WebSocket Sunucu Ayarları</em> bölümünü açın, sunucuyu etkinleştirin; adresi (<code>127.0.0.1</code>), portu (genelde <code>4455</code>) ve şifreyi not edin. Aynı değerleri Ayarlar'a girin ve Panel'de <strong>OBS bağlantısını test et</strong> düğmesine basın — giriş çalışıyorsa yanıt etkin sahneyi gösterir. Sahne değiştiren veya metin kaynağı güncelleyen kurallar bundan sonra çalışır.</span>
         </p>
+        <div class="callout warn">
+          <p><strong><span class="en">OBS stays offline until the test passes</span><span class="tr">Test geçene kadar OBS çevrimdışı görünür</span></strong><br>
+          <span class="en">Saving OBS settings alone does not connect; the Studio connects when the bot starts or when you run the test. A wrong password or a disabled WebSocket server is the usual reason for an <em>OBS off</em> badge.</span>
+          <span class="tr">Yalnızca OBS ayarlarını kaydetmek bağlantı kurmaz; Studio, bot başlarken veya testi çalıştırdığınızda bağlanır. <em>OBS kapalı</em> göstergesinin olağan nedeni yanlış şifre veya kapalı WebSocket sunucusudur.</span></p>
+        </div>
 
         <h3><span class="en">Overlay</span><span class="tr">Kaplama</span></h3>
         <p>
@@ -261,6 +268,10 @@
             <tr><td><span class="en">cooldown / only the first time</span><span class="tr">bekleme süresi / yalnızca ilk seferde</span></td><td><span class="en">Rate-limit a rule, globally or per user; run once per session.</span><span class="tr">Kuralı genel veya kullanıcı başına sınırlayın; oturumda bir kez çalıştırın.</span></td></tr>
             <tr><td><span class="en">and / or / not</span><span class="tr">ve / veya / değilse</span></td><td><span class="en">Combine conditions.</span><span class="tr">Koşulları birleştirin.</span></td></tr>
             <tr><td><span class="en">variable is …</span><span class="tr">değişken …</span></td><td><span class="en">Compare a stored value (counters, last outcome).</span><span class="tr">Saklanan bir değeri karşılaştırın (sayaçlar, son sonuç).</span></td></tr>
+            <tr><td><span class="en">game event / send game command</span><span class="tr">oyun olayı / oyuna komut</span></td><td><span class="en">Two-way link with a local game (snake, bingo, canvas) through the bridge.</span><span class="tr">Köprü üzerinden yerel bir oyunla (yılan, bingo, tuval) çift yönlü bağlantı.</span></td></tr>
+            <tr><td><span class="en">I say …</span><span class="tr">dediğimde</span></td><td><span class="en">Match a phrase heard on your microphone.</span><span class="tr">Mikrofonunuzdan duyulan bir ifadeyi eşleştirin.</span></td></tr>
+            <tr><td><span class="en">viewer count / someone subscribes / raid / cheer</span><span class="tr">izleyici sayısı / abonelik / raid / cheer</span></td><td><span class="en">React to live Twitch events and the current viewer count.</span><span class="tr">Canlı Twitch olaylarına ve güncel izleyici sayısına tepki verin.</span></td></tr>
+            <tr><td><span class="en">message is unique / emoji count / message feels</span><span class="tr">mesaj benzersizse / emoji sayısı / mesaj … hissettiriyor</span></td><td><span class="en">First-time text, emoji voting and a small offline sentiment word list.</span><span class="tr">İlk kez yazılan metin, emoji oylaması ve çevrimdışı küçük bir duygu kelime listesi.</span></td></tr>
           </tbody>
         </table>
 
@@ -284,6 +295,7 @@
             <tr><td><span class="en">clear overlay / clear media</span><span class="tr">kaplamayı temizle / medyayı temizle</span></td><td><span class="en">Reset the screen or the media queue.</span><span class="tr">Ekranı veya medya kuyruğunu sıfırlayın.</span></td></tr>
             <tr><td><span class="en">switch OBS scene / show OBS source / set OBS text</span><span class="tr">OBS sahnesi / OBS kaynağı / OBS metni</span></td><td><span class="en">Control OBS through its WebSocket server.</span><span class="tr">OBS'i WebSocket sunucusu üzerinden kontrol edin.</span></td></tr>
             <tr><td><span class="en">speak</span><span class="tr">seslendir</span></td><td><span class="en">Text-to-speech with the system voices.</span><span class="tr">Sistem sesleriyle metin okuma.</span></td></tr>
+            <tr><td><span class="en">draw on canvas / clear canvas</span><span class="tr">tuvale çiz / tuvali temizle</span></td><td><span class="en">Pixels, rectangles, lines and text on the overlay canvas — enough for snake, bingo and pixel voting.</span><span class="tr">Kaplama tuvaline piksel, dikdörtgen, çizgi ve metin; yılan, bingo ve piksel oylaması için yeterli.</span></td></tr>
           </tbody>
         </table>
 
@@ -296,6 +308,7 @@
             <tr><td><span class="en">set variable / change variable</span><span class="tr">değişken ata / değiştir</span></td><td><span class="en">Counters and remembered state.</span><span class="tr">Sayaçlar ve hatırlanan durum.</span></td></tr>
             <tr><td><span class="en">if / repeat / randomly do</span><span class="tr">eğer / tekrarla / rastgele yap</span></td><td><span class="en">Branching and loops inside a rule.</span><span class="tr">Kural içinde dallanma ve döngüler.</span></td></tr>
             <tr><td><span class="en">wait / log / HTTP request</span><span class="tr">bekle / kaydet / HTTP isteği</span></td><td><span class="en">Timing, diagnostics and external services.</span><span class="tr">Zamanlama, tanılama ve harici servisler.</span></td></tr>
+            <tr><td><span class="en">ask AI / AI says yes or no</span><span class="tr">yapay zekâya sor / yapay zekâ evet-hayır</span></td><td><span class="en">Optional OpenAI, Anthropic or local Ollama helper. AI answers cost a request each, so use cooldowns.</span><span class="tr">İsteğe bağlı OpenAI, Anthropic veya yerel Ollama yardımcısı. Her AI yanıtı bir istek harcar; bekleme süresi kullanın.</span></td></tr>
           </tbody>
         </table>
       </section>
@@ -398,6 +411,17 @@ every 100 messages
             <tr><td><code>15 messages in 5 seconds</code></td><td><span class="en">at least 15 messages arrived within 5 seconds</span><span class="tr">5 saniye içinde en az 15 mesaj geldi</span></td></tr>
             <tr><td><code>first message</code></td><td><span class="en">the viewer has never chatted before</span><span class="tr">izleyici daha önce hiç sohbet etmemiş</span></td></tr>
             <tr><td><code>variable "wins" is greater than 10</code></td><td><span class="en">a stored value compares as described</span><span class="tr">saklanan değer tarif edildiği gibi karşılaştırılır</span></td></tr>
+            <tr><td><code>game event "snake_died" [from "alice"]</code></td><td><span class="en">a connected game sends that event (needs the game bridge)</span><span class="tr">bağlı bir oyun bu olayı gönderdi (oyun köprüsü gerekir)</span></td></tr>
+            <tr><td><code>I say "jump"</code></td><td><span class="en">the microphone hears that phrase (needs speech in Settings)</span><span class="tr">mikrofon bu ifadeyi duydu (Ayarlar'da konuşma açık olmalı)</span></td></tr>
+            <tr><td><code>viewers at least 10</code></td><td><span class="en">the live viewer count compares as written (also <code>at most</code>, <code>more than</code>, <code>less than</code>, <code>exactly</code>)</span><span class="tr">canlı izleyici sayısı yazıldığı gibi karşılaştırılır (ayrıca <code>at most</code>, <code>more than</code>, <code>less than</code>, <code>exactly</code>)</span></td></tr>
+            <tr><td><code>someone subscribes</code></td><td><span class="en">a new subscription arrives (add <code>at tier 2</code> for a minimum tier)</span><span class="tr">yeni bir abonelik geldi (en düşük kademe için <code>at tier 2</code> ekleyin)</span></td></tr>
+            <tr><td><code>a raid arrives [with at least 50 viewers]</code></td><td><span class="en">another channel raids you</span><span class="tr">başka bir kanal size raid gönderdi</span></td></tr>
+            <tr><td><code>someone cheers [at least 100 bits]</code></td><td><span class="en">a cheer with that many bits</span><span class="tr">o kadar bit ile cheer yapıldı</span></td></tr>
+            <tr><td><code>message is unique</code></td><td><span class="en">nobody sent the same text in the last five minutes</span><span class="tr">son beş dakikada aynı metni kimse göndermedi</span></td></tr>
+            <tr><td><code>emoji count at least 3</code></td><td><span class="en">the message has that many emoji (flags and joined emoji count once)</span><span class="tr">mesajda o kadar emoji var (bayraklar ve birleşik emojiler tek sayılır)</span></td></tr>
+            <tr><td><code>message feels "negative"</code></td><td><span class="en">a built-in word list guesses positive, negative or neutral (no AI)</span><span class="tr">yerleşik kelime listesi olumlu, olumsuz veya nötr tahmin eder (yapay zekâ yok)</span></td></tr>
+            <tr><td><code>ai judges "Classify this message as friendly, rude or spam" is "friendly"</code></td><td><span class="en">the AI helper returns that answer (needs AI enabled in Settings; the block also has an editable Options field)</span><span class="tr">yapay zekâ yardımcısı o yanıtı veriyor (Ayarlar'da AI açık olmalı; blokta düzenlenebilir Seçenekler alanı da vardır)</span></td></tr>
+            <tr><td><code>ai says no to "Is this spam?"</code></td><td><span class="en">shorter form: compare the answer with any word such as yes, no or maybe</span><span class="tr">kısa biçim: yanıtı evet, hayır veya belki gibi bir kelimeyle karşılaştırır</span></td></tr>
           </tbody>
         </table>
         <p>
@@ -482,16 +506,19 @@ when not from a moderator
             <tr><td><code>wait 2 seconds</code></td><td><span class="en">Pause before the next action.</span><span class="tr">Sonraki eylemden önce bekler.</span></td></tr>
             <tr><td><code>log "Something happened" [as warning]</code></td><td><span class="en">Levels: debug, info, warning, error.</span><span class="tr">Düzeyler: debug, info, warning, error.</span></td></tr>
             <tr><td><code>send http post "https://example.com" with body "{name}" saving result in "reply"</code></td><td><span class="en">Methods: get, post, put, delete. The saved variable holds the response.</span><span class="tr">Yöntemler: get, post, put, delete. Saklanan değişken yanıtı tutar.</span></td></tr>
+            <tr><td><code>send game "flash" with "red"</code></td><td><span class="en">Send a command to the connected game over the bridge. Arguments can be JSON or <code>key=value</code> pairs.</span><span class="tr">Bağlı oyuna köprü üzerinden komut gönderir. Argümanlar JSON veya <code>key=value</code> çiftleri olabilir.</span></td></tr>
+            <tr><td><code>ask ai "write a welcome for {name}" saving result in "reply"</code></td><td><span class="en">Ask the AI helper (OpenAI, Anthropic or Ollama) and store the answer. <code>with system "…"</code> sets the system prompt.</span><span class="tr">Yapay zekâ yardımcısına (OpenAI, Anthropic veya Ollama) sorar ve yanıtı saklar. <code>with system "…"</code> sistem istemini belirler.</span></td></tr>
+            <tr><td><code>clear canvas</code></td><td><span class="en">Erase everything on the overlay canvas.</span><span class="tr">Kaplama tuvalindeki her şeyi siler.</span></td></tr>
           </tbody>
         </table>
       </section>
 
       <!-- ============================================================ -->
       <section id="lang-blocks" data-searchable>
-        <h2><span class="en">Repeat and if</span><span class="tr">Tekrar ve koşul</span></h2>
+        <h2><span class="en">Repeat, if and weighted random</span><span class="tr">Tekrar, koşul ve ağırlıklı rastgele</span></h2>
         <p>
-          <span class="en">These two blocks are the only nesting the language has. Indent their contents one more level.</span>
-          <span class="tr">Bu iki blok dilin sahip olduğu tek iç içe yapıdır. İçeriklerini bir kademe daha girintileyin.</span>
+          <span class="en">These are the blocks that contain other actions. Indent their contents one more level.</span>
+          <span class="tr">Bunlar başka eylemler içeren bloklardır. İçeriklerini bir kademe daha girintileyin.</span>
         </p>
 
         <h3><span class="en">Repeat</span><span class="tr">Tekrar</span></h3>
@@ -512,6 +539,20 @@ when not from a moderator
           <span class="en">The condition after <code>if</code> uses exactly the same words as a rule header. <code>else</code> is optional and must sit at the same indentation as <code>if</code>.</span>
           <span class="tr"><code>if</code> sonrası koşul, kural başlığıyla tamamen aynı kelimeleri kullanır. <code>else</code> isteğe bağlıdır ve <code>if</code> ile aynı girintide olmalıdır.</span>
         </p>
+
+        <h3><span class="en">Weighted random</span><span class="tr">Ağırlıklı rastgele</span></h3>
+        <p>
+          <span class="en"><code>random branch:</code> picks one of several indented <code>NN%:</code> branches. Percentages are relative, not required to add up to 100: 20 and 30 behave exactly like 40% and 60%. Use at least two branches.</span>
+          <span class="tr"><code>random branch:</code> girintili <code>NN%:</code> dallarından birini seçer. Yüzdeler birbirine göredir ve toplamın 100 olması gerekmez: 20 ile 30, %40 ve %60 gibi çalışır. En az iki dal kullanın.</span>
+        </p>
+        <pre><code>when command "!loot" at most once every 15 seconds
+    random branch:
+        70%:
+            reply "Common item for {name}."
+        25%:
+            reply "Rare item for {name}!"
+        5%:
+            reply "Legendary item for {name}!"</code></pre>
 
         <h3><span class="en">Functions</span><span class="tr">Fonksiyonlar</span></h3>
         <p>
@@ -539,8 +580,12 @@ when command "!hello"
       <section id="lang-examples" data-searchable>
         <h2><span class="en">Complete examples</span><span class="tr">Tam örnekler</span></h2>
         <p>
-          <span class="en">The Code page has these examples in its Examples menu. Load one, change the text, and save.</span>
-          <span class="tr">Kod sayfasında bu örnekler Örnekler menüsündedir. Birini yükleyin, metni değiştirin ve kaydedin.</span>
+          <span class="en">The Studio has a dedicated <strong>Examples</strong> page with more than seventy ready-to-run templates, from single-line greeters to complete boss raids and economies. Each row is a one-line title: click it to expand the full explanation, the source code and a real <strong>block view</strong> drawn with the same blocks as the editor. Use the search box to filter by what you want to do, then press <strong>Use in Code editor</strong> to append the template to the Code page or <strong>Use in block editor</strong> to add its blocks to the visual editor (or <strong>Copy</strong> to paste it elsewhere).</span>
+          <span class="tr">Studio'da yetmişin üzerinde hazır şablon içeren ayrı bir <strong>Örnekler</strong> sayfası vardır; tek satırlık karşılamalardan eksiksiz boss baskınlarına ve ekonomilere kadar. Her satır tek satırlık bir başlıktır: tam açıklamayı, kaynak kodu ve editörün aynı bloklarıyla çizilen gerçek bir <strong>blok görünümünü</strong> görmek için tıklayın. Ne yapmak istediğinize göre aramak için arama kutusunu kullanın, ardından şablonu Kod sayfasına eklemek için <strong>Kod editöründe kullan</strong> veya bloklarını görsel editöre eklemek için <strong>Blok editöründe kullan</strong> düğmesine basın (başka yere yapıştırmak için <strong>Kopyala</strong>).</span>
+        </p>
+        <p>
+          <span class="en">The examples below are longer, assembled programs that combine several features at once. Use them when you want to see how rules, conditions and actions fit together.</span>
+          <span class="tr">Aşağıdaki örnekler birkaç özelliği bir arada kullanan daha uzun, birleşik programlardır. Kuralların, koşulların ve eylemlerin nasıl bir araya geldiğini görmek istediğinizde bunları kullanın.</span>
         </p>
 
         <h3><span class="en">Greeting and milestones</span><span class="tr">Karşılama ve kilometre taşları</span></h3>
@@ -597,6 +642,112 @@ when command "!poll" for admins
       </section>
 
       <!-- ============================================================ -->
+      <section id="games" data-searchable>
+        <h2><span class="en">Game integration: Minecraft</span><span class="tr">Oyun entegrasyonu: Minecraft</span></h2>
+        <p>
+          <span class="en">The bot can talk to a game in both directions through a local <strong>bridge</strong>: the game tells the bot what happened (<em>events</em>), and rules send instructions back (<em>commands</em>). Everything stays on your machine, on <code>127.0.0.1</code>, protected by a shared token. Minecraft works well with a small plugin or Python script that opens one WebSocket connection.</span>
+          <span class="tr">Bot, yerel bir <strong>köprü</strong> üzerinden bir oyunla iki yönlü konuşabilir: oyun bota ne olduğunu söyler (<em>olaylar</em>), kurallar da oyuna talimat gönderir (<em>komutlar</em>). Her şey makinenizde, <code>127.0.0.1</code> üzerinde kalır ve ortak bir belirteçle korunur. Minecraft için tek bir WebSocket bağlantısı açan küçük bir eklenti veya Python betiği yeterlidir.</span>
+        </p>
+
+        <h3><span class="en">1. Turn the bridge on</span><span class="tr">1. Köprüyü açın</span></h3>
+        <pre><code>bridge:
+  enabled: true
+  host: "127.0.0.1"
+  port: 8790
+  token: "pick-a-long-random-word"</code></pre>
+        <p>
+          <span class="en">Set the same host, port and token in your Minecraft-side script. An empty token is generated per session, which is fine for testing but means the game has to read the new value after every restart.</span>
+          <span class="tr">Minecraft tarafındaki betikte aynı adresi, portu ve belirteci ayarlayın. Boş belirteç her oturumda yeniden üretilir; test için uygundur ama oyunun her yeniden başlatmada yeni değeri okuması gerekir.</span>
+        </p>
+
+        <h3><span class="en">2. Send an event from Minecraft</span><span class="tr">2. Minecraft'tan olay gönderin</span></h3>
+        <p>
+          <span class="en">Your plugin or script sends a JSON message when something interesting happens. This example reports a death; the <code>user</code> field links the event to a Twitch viewer.</span>
+          <span class="tr">Eklentiniz veya betiğiniz ilginç bir şey olduğunda JSON mesajı gönderir. Bu örnek bir ölümü bildirir; <code>user</code> alanı olayı bir Twitch izleyicisine bağlar.</span>
+        </p>
+        <pre><code>{"type": "event", "name": "mc_death", "user": "ada",
+ "value": 3, "data": {"killer": "zombie", "world": "overworld"}}</code></pre>
+        <p>
+          <span class="en">Then react to it with an ordinary rule — in blocks, choose <strong>game event</strong>; in the Code page write:</span>
+          <span class="tr">Sonra sıradan bir kuralla tepki verin — bloklarda <strong>oyun olayı</strong> bloğunu seçin; Kod sayfasında şöyle yazın:</span>
+        </p>
+        <pre><code>when game event "mc_death"
+    reply "{name} died again! That is {value} times today."
+    show text "{name} fell in the overworld" for 4 seconds at top</code></pre>
+        <p>
+          <span class="en">Add <code>from "ada"</code> after the event name if the rule should only listen to one player.</span>
+          <span class="tr">Kural yalnızca tek bir oyuncuyu dinleyecekse olay adından sonra <code>from "ada"</code> ekleyin.</span>
+        </p>
+
+        <h3><span class="en">3. Send a command back to Minecraft</span><span class="tr">3. Minecraft'a komut gönderin</span></h3>
+        <p>
+          <span class="en">A command is delivered to every connected game. The game decides what it means, so you can invent names such as <code>give_diamond</code>, <code>spawn_mob</code> or <code>set_time</code>.</span>
+          <span class="tr">Komut, bağlı her oyuna iletilir. Ne anlama geldiğine oyun karar verir; <code>give_diamond</code>, <code>spawn_mob</code> veya <code>set_time</code> gibi adlar uydurabilirsiniz.</span>
+        </p>
+        <pre><code>when command "!diamond"
+    send game "give_diamond" with "{\"player\": \"{user}\", \"amount\": 1}"
+    reply "A diamond is on its way, {name}!"</code></pre>
+        <p>
+          <span class="en">The bot sends <code>{"type": "command", "name": "give_diamond", "args": {"player": "ada", "amount": 1}}</code>. Arguments accept JSON or the shorter <code>key=value</code> form, and <code>{name}</code>, <code>{user}</code> and <code>{content}</code> placeholders are filled in first.</span>
+          <span class="tr">Bot, <code>{"type": "command", "name": "give_diamond", "args": {"player": "ada", "amount": 1}}</code> gönderir. Argümanlar JSON veya daha kısa <code>anahtar=değer</code> biçimini kabul eder; <code>{name}</code>, <code>{user}</code> ve <code>{content}</code> yer tutucuları önce doldurulur.</span>
+        </p>
+
+        <h3><span class="en">4. Chat that changes the world</span><span class="tr">4. Dünyayı değiştiren sohbet</span></h3>
+        <p>
+          <span class="en">Events and commands combine naturally. Here every viewer who types “night” changes the in-game time, and a moderator can start a rain storm with a command.</span>
+          <span class="tr">Olaylar ve komutlar doğal olarak birleşir. Burada “night” yazan her izleyici oyun içi saati değiştirir, bir moderatör de komutla yağmur başlatabilir.</span>
+        </p>
+        <pre><code>when message contains "night"
+    send game "set_time" with "time=night"
+    reply "{name} turned the lights off!"
+
+when command "!rain" for admins
+    send game "weather" with "{\"type\": \"rain\", \"seconds\": 60}"
+    show text "Rain for one minute" for 3 seconds at top</code></pre>
+        <div class="callout">
+          <p><strong><span class="en">Keep the game side small</span><span class="tr">Oyun tarafını küçük tutun</span></strong><br>
+          <span class="en">The bridge only carries JSON. Put game logic in the plugin and keep the bot side as rules. That way a rule change never requires restarting the Minecraft server.</span>
+          <span class="tr">Köprü yalnızca JSON taşır. Oyun mantığını eklentiye koyun, bot tarafını kurallarda tutun. Böylece kural değişikliği Minecraft sunucusunu yeniden başlatmayı gerektirmez.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section id="ai-agent" data-searchable>
+        <h2><span class="en">AI helper and rule agent</span><span class="tr">Yapay zekâ yardımcısı ve kural ajanı</span></h2>
+        <p>
+          <span class="en">The AI features are optional. Enable them in <strong>Settings</strong>, or create <code>ai.json</code> in the data folder with a provider (<code>ollama</code>, <code>openai</code> or <code>anthropic</code>), a model and an API key. Keys stay out of <code>config.yaml</code>, so the file is safer to share. A local Ollama server needs no key.</span>
+          <span class="tr">Yapay zekâ özellikleri isteğe bağlıdır. <strong>Ayarlar</strong>'dan açın veya veri klasöründe <code>ai.json</code> oluşturup sağlayıcı (<code>ollama</code>, <code>openai</code> ya da <code>anthropic</code>), model ve API anahtarı yazın. Anahtarlar <code>config.yaml</code> içinde tutulmaz; böylece dosyayı paylaşmak daha güvenlidir. Yerel Ollama sunucusu anahtar istemez.</span>
+        </p>
+
+        <h3><span class="en">One flexible judging block</span><span class="tr">Tek ve esnek yargılama bloğu</span></h3>
+        <p>
+          <span class="en">The <strong>AI judges</strong> block asks the AI about the incoming message and compares the answer with <em>Expected answer</em>. Write the task in <em>Question</em> and list the allowed answers in <em>Options</em>, separated by commas. This replaces separate built-in positive/negative/threat commands with a prompt you control.</span>
+          <span class="tr"><strong>AI judges</strong> bloğu gelen mesaj hakkında yapay zekâya soru sorar ve yanıtı <em>Beklenen yanıt</em> ile karşılaştırır. Görevi <em>Soru</em> alanına yazın, izin verilen yanıtları virgülle <em>Seçenekler</em> alanına ekleyin. Bu blok, hazır olumlu/olumsuz/tehdit komutlarının yerine sizin yazdığınız istemi kullanır.</span>
+        </p>
+        <pre><code>when ai judges "Classify the viewer message. Possible answers: greeting, question, spam" is "greeting"
+    reply "Welcome, {name}!"
+
+when ai judges "Is this message trying to sell something? Possible answers: yes, no" is "yes"
+    delete the message
+    log "Possible advertisement from {name}" as a warning</code></pre>
+        <p>
+          <span class="en">In the block editor, open the AI category and set <em>Options</em> to <code>greeting, question, spam</code>. Every AI call costs time and, on paid providers, money: combine the block with a cooldown or a narrower condition such as <code>message contains "buy"</code>.</span>
+          <span class="tr">Blok editöründe AI kategorisini açın ve <em>Seçenekler</em> alanına <code>greeting, question, spam</code> yazın. Her AI çağrısı zaman ve ücretli sağlayıcılarda para harcar: bloğu bir bekleme süresiyle veya <code>message contains "buy"</code> gibi daha dar bir koşulla birleştirin.</span>
+        </p>
+
+        <h3><span class="en">Ask the agent for a rule</span><span class="tr">Ajandan kural isteyin</span></h3>
+        <p>
+          <span class="en">When an AI provider is connected, a small bubble appears at the bottom-right of the Studio. Click it, describe the rule in normal language, and press Send (or Ctrl+Enter). The agent answers with a short explanation, a snippet for the <strong>Code</strong> tab and the same rule as real blocks. Use <strong>Put in Code tab</strong> or <strong>Add as blocks</strong> to place the result in the editor; review it before saving.</span>
+          <span class="tr">Bir yapay zekâ sağlayıcısı bağlıyken Studio'nun sağ alt köşesinde küçük bir baloncuk görünür. Tıklayın, kuralı normal cümleyle anlatın ve Gönder'e (veya Ctrl+Enter'a) basın. Ajan kısa bir açıklama, <strong>Code</strong> sekmesi için bir parça ve aynı kuralın gerçek bloklarını üretir. Sonucu editöre koymak için <strong>Put in Code tab</strong> veya <strong>Add as blocks</strong> düğmesini kullanın; kaydetmeden önce gözden geçirin.</span>
+        </p>
+        <div class="callout">
+          <p><strong><span class="en">No AI means an invalid rule</span><span class="tr">AI yoksa kural geçersizdir</span></strong><br>
+          <span class="en">Rules that use an AI block are checked when you validate or save. If no provider is connected, those rules report <code>Invalid / No existing AI</code> and the rest of the program still works. Connect AI in Settings, then validate again.</span>
+          <span class="tr">AI bloğu kullanan kurallar doğrulama veya kayıt sırasında denetlenir. Bağlı sağlayıcı yoksa bu kurallar <code>Invalid / No existing AI</code> hatası verir; programın geri kalanı çalışmaya devam eder. Ayarlar'dan AI bağlayıp yeniden doğrulayın.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
       <section id="placeholders" data-searchable>
         <h2><span class="en">Text placeholders</span><span class="tr">Metin yer tutucuları</span></h2>
         <p>
@@ -612,8 +763,20 @@ when command "!poll" for admins
             <tr><td><code>{channel}</code></td><td><span class="en">your channel name</span><span class="tr">kanal adınız</span></td></tr>
             <tr><td><code>{count}</code></td><td><span class="en">the chat message counter</span><span class="tr">sohbet mesajı sayacı</span></td></tr>
             <tr><td><code>{variable}</code></td><td><span class="en">any variable name, for example <code>{points}</code></span><span class="tr">herhangi bir değişken adı, örneğin <code>{points}</code></span></td></tr>
+            <tr><td><code>{args}</code> or <code>{arguments}</code></td><td><span class="en">everything after the command, as typed</span><span class="tr">komuttan sonra yazılan her şey, olduğu gibi</span></td></tr>
+            <tr><td><code>{arg1}</code> … <code>{arg20}</code></td><td><span class="en">one word (or quoted phrase) of the command arguments</span><span class="tr">komut argümanlarının bir kelimesi (veya tırnaklı ifadesi)</span></td></tr>
+            <tr><td><code>{arg_count}</code></td><td><span class="en">how many arguments were given</span><span class="tr">kaç argüman verildiği</span></td></tr>
           </tbody>
         </table>
+        <p>
+          <span class="en">Command arguments are taken from the text after the command word. With <code>when command "!buy"</code>, a viewer typing <code>!buy 3 hats</code> produces <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> and <code>{arg_count}</code> = <code>2</code>. Quoted phrases stay together: <code>!buy "red hat"</code> gives <code>{arg1}</code> = <code>red hat</code>. The argument tokens work in replies, announcements, text sources, game commands and dictionary values.</span>
+          <span class="tr">Komut argümanları, komut kelimesinden sonraki metinden alınır. <code>when command "!buy"</code> ile bir izleyici <code>!buy 3 hats</code> yazdığında <code>{args}</code> = <code>3 hats</code>, <code>{arg1}</code> = <code>3</code>, <code>{arg2}</code> = <code>hats</code> ve <code>{arg_count}</code> = <code>2</code> olur. Tırnaklı ifadeler bir arada kalır: <code>!buy "red hat"</code> için <code>{arg1}</code> = <code>red hat</code>. Argüman belirteçleri yanıtlarda, duyurularda, metin kaynaklarında, oyun komutlarında ve sözlük değerlerinde çalışır.</span>
+        </p>
+        <pre><code>when command "!order"
+    reply "{name}, your order: {args} ({arg_count} item(s))"
+
+when command "!duel"
+    announce "{name} challenges {arg1} to a duel!" as orange</code></pre>
         <div class="callout warn">
           <p><strong><span class="en">Curly braces are not always needed</span><span class="tr">Küme parantezleri her zaman gerekmez</span></strong><br>
           <span class="en">In the simple language, <code>{name}</code> works inside quotes, but a variable name alone is not substituted. Always write <code>{points}</code>, not <code>points</code>.</span>
@@ -640,6 +803,43 @@ when command "!poll" for admins
       </section>
 
       <!-- ============================================================ -->
+      <section id="testing" data-searchable>
+        <h2><span class="en">Test everything without going live</span><span class="tr">Yayına girmeden her şeyi test edin</span></h2>
+        <p>
+          <span class="en">You do not need Twitch chat or a stream to check your rules. The Dashboard has three independent test tools: single messages, a demo chat simulation and overlay/OBS checks.</span>
+          <span class="tr">Kurallarınızı denemek için Twitch sohbetine veya yayına ihtiyacınız yoktur. Panel'de üç bağımsız test aracı vardır: tek mesajlar, demo sohbet simülasyonu ve kaplama/OBS kontrolleri.</span>
+        </p>
+
+        <h3><span class="en">Send one message as any viewer</span><span class="tr">Herhangi bir izleyici olarak tek mesaj gönderin</span></h3>
+        <p>
+          <span class="en">In <em>Test as another viewer</em>, type a viewer name, pick a role (viewer, moderator, broadcaster) and the message text, then press Send. The bot runs the real rule pipeline exactly as if that person had typed in chat, so keywords, commands, cooldowns and <code>{arg1}</code>/<code>{args}</code> all behave normally. The result appears in the activity feed and the logs.</span>
+          <span class="tr"><em>Başka bir izleyici olarak test et</em> bölümüne izleyici adı, bir rol (izleyici, moderatör, yayıncı) ve mesaj metni yazıp Gönder'e basın. Bot, gerçek kural zincirini o kişi sohbete yazmış gibi çalıştırır; anahtar kelimeler, komutlar, bekleme süreleri ve <code>{arg1}</code>/<code>{args}</code> normal davranır. Sonuç etkinlik akışında ve kayıtlarda görünür.</span>
+        </p>
+        <p>
+          <span class="en">Use this to check the exact command syntax you plan to document for chat, for example <code>!buy 3 hats</code> or <code>!duel ada</code>, especially when a rule uses command arguments.</span>
+          <span class="tr">Sohbet için belgelemeyi planladığınız tam komut sözdizimini denemek için bunu kullanın; örneğin <code>!buy 3 hats</code> veya <code>!duel ada</code>. Bu özellikle komut argümanları kullanan kurallar için önemlidir.</span>
+        </p>
+
+        <h3><span class="en">Run a demo chat simulation</span><span class="tr">Demo sohbet simülasyonu çalıştırın</span></h3>
+        <p>
+          <span class="en">Press <strong>Simulate</strong> on the Dashboard to start a local chat generator. The bot processes every generated message through the same rules, without connecting to Twitch. Set the number of messages and the delay between them, then watch the Dashboard counters, the activity feed and the overlay react. Press Stop when you are done. This is the fastest way to see cooldowns, message numbers and burst triggers in action.</span>
+          <span class="tr">Demo sohbet üretecini başlatmak için Panel'de <strong>Simüle et</strong> düğmesine basın. Bot, üretilen her mesajı Twitch'e bağlanmadan aynı kurallardan geçirir. Mesaj sayısını ve aralarındaki gecikmeyi ayarlayın; Panel sayaçlarının, etkinlik akışının ve kaplamanın nasıl tepki verdiğini izleyin. Bitince Durdur'a basın. Bekleme sürelerini, mesaj numaralarını ve seri mesaj tetikleyicilerini çalışırken görmenin en hızlı yolu budur.</span>
+        </p>
+
+        <h3><span class="en">Check the overlay and OBS</span><span class="tr">Kaplamayı ve OBS'i kontrol edin</span></h3>
+        <ul>
+          <li><span class="en"><strong>Open overlay</strong> (top bar or Dashboard) opens the overlay page in your browser. If it fails, the Studio shows the error in the toast; the overlay only needs the local Studio server, not OBS.</span><span class="tr"><strong>Kaplamayı aç</strong> (üst çubuk veya Panel) kaplama sayfasını tarayıcınızda açar. Başarısız olursa Studio hatayı bildirimde gösterir; kaplama OBS'e değil, yalnızca yerel Studio sunucusuna ihtiyaç duyar.</span></li>
+          <li><span class="en"><strong>Test photo</strong> shows a sample card, <strong>Test alert</strong> plays an alert, <strong>Test text</strong> writes a caption and <strong>Clear overlay</strong> removes everything. <strong>Test video</strong> plays the media file you select, so you can verify sound and video before a stream.</span><span class="tr"><strong>Fotoğraf testi</strong> örnek bir kart gösterir, <strong>Uyarı testi</strong> bir uyarı oynatır, <strong>Metin testi</strong> bir altyazı yazar ve <strong>Kaplamayı temizle</strong> her şeyi kaldırır. <strong>Video testi</strong> seçtiğiniz medya dosyasını oynatır; böylece yayından önce sesi ve videoyu doğrularsınız.</span></li>
+          <li><span class="en"><strong>Test OBS connection</strong> connects with the host, port and password from Settings and reports the current scene. A success message means scene switches and source updates will work when the bot starts.</span><span class="tr"><strong>OBS bağlantısını test et</strong> Ayarlar'daki adres, port ve şifreyle bağlanır ve geçerli sahneyi bildirir. Başarı mesajı, bot başladığında sahne değişimlerinin ve kaynak güncellemelerinin çalışacağı anlamına gelir.</span></li>
+        </ul>
+        <div class="callout ok">
+          <p><strong><span class="en">Recommended first check</span><span class="tr">Önerilen ilk kontrol</span></strong><br>
+          <span class="en">Open the overlay in a browser, press Test photo, then add the same URL to OBS as a Browser Source. If the sample card appears in both places, your overlay path is correct and you can test real rules.</span>
+          <span class="tr">Kaplamayı bir tarayıcıda açın, Fotoğraf testi'ne basın, ardından aynı adresi OBS'e Tarayıcı Kaynağı olarak ekleyin. Örnek kart her iki yerde de görünüyorsa kaplama yolunuz doğrudur ve gerçek kuralları test edebilirsiniz.</span></p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
       <section id="shortcuts" data-searchable>
         <h2><span class="en">Keyboard shortcuts</span><span class="tr">Klavye kısayolları</span></h2>
         <table>
@@ -661,6 +861,22 @@ when command "!poll" for admins
         <p>
           <span class="en">Use the folder build of the app (the unpacked <code>InteractiveTwitchChat</code> folder), not a single-file archive extracted into a restricted temporary folder. If Windows SmartScreen blocks the first launch, choose <em>More info → Run anyway</em>. Antivirus tools may also quarantine a freshly built executable; allow the app folder explicitly.</span>
           <span class="tr">Uygulamanın klasör sürümünü (açılmış <code>InteractiveTwitchChat</code> klasörü), kısıtlı bir geçici klasöre çıkarılan tek dosyalı arşiv yerine kullanın. Windows SmartScreen ilk açılışı engelliyorsa <em>Daha fazla bilgi → Yine de çalıştır</em> seçin. Antivirüs araçları yeni derlenmiş bir çalıştırılabilir dosyayı karantinaya alabilir; uygulama klasörüne açıkça izin verin.</span>
+        </p>
+
+        <h3><span class="en">Antivirus flags the exe</span><span class="tr">Antivirüs exe dosyasını işaretliyor</span></h3>
+        <p>
+          <span class="en">A locally built PyInstaller program is new, unsigned and unknown to reputation services, so heuristics sometimes warn about it. This is a false positive: the program only opens a loopback server, reads its own data folder and connects to Twitch/OBS when you press Start. To reduce warnings: add the app folder to your antivirus exclusions, submit the file to Microsoft as a false positive, or code-sign the built exe.</span>
+          <span class="tr">Yerelde derlenen PyInstaller programı yeni, imzasız ve itibar servisleri tarafından bilinmediği için sezgisel tarama bazen uyarır. Bu yanlış pozitiftir: program yalnızca yerel bir sunucu açar, kendi veri klasörünü okur ve Başlat'a bastığınızda Twitch/OBS'e bağlanır. Uyarıları azaltmak için: uygulama klasörünü antivirüs istisnalarına ekleyin, dosyayı Microsoft'a yanlış pozitif olarak bildirin veya derlenen exe'yi kod imzalayın.</span>
+        </p>
+        <p>
+          <span class="en">Code signing uses an Authenticode certificate (an OV or EV certificate from a certificate authority). Install it in the Windows certificate store and sign the build after PyInstaller finishes:</span>
+          <span class="tr">Kod imzalama, bir sertifika otoritesinden alınan Authenticode sertifikası (OV veya EV) kullanır. Sertifikayı Windows sertifika deposuna kurun ve PyInstaller bittikten sonra derlemeyi imzalayın:</span>
+        </p>
+        <pre><code>signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 ^
+  /a "dist\InteractiveTwitchChat\InteractiveTwitchChat.exe"</code></pre>
+        <p>
+          <span class="en">Sign before zipping, otherwise the copy inside the zip stays unsigned. The build also writes a version resource, which helps Windows treat the file as a normal application.</span>
+          <span class="tr">Zip oluşturmadan önce imzalayın; aksi hâlde zip içindeki kopya imzasız kalır. Derleme ayrıca bir sürüm kaynağı yazar; bu, Windows'un dosyayı normal bir uygulama olarak görmesine yardımcı olur.</span>
         </p>
 
         <h3><span class="en">The window does not open but the server runs</span><span class="tr">Pencere açılmıyor ama sunucu çalışıyor</span></h3>

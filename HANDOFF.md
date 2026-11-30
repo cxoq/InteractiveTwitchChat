@@ -4,7 +4,7 @@ Bu dosya, projeye yeni başlayan bir geliştirici/AI ajanı için **tek kaynakl�
 notudur**. Yeni bir oturumda önce yalnızca bu dosyayı oku; kodun tamamını yeniden
 okumana gerek yok. Bir şeyi bitirdiğinde/plandan saptığında **bu dosyayı güncelle**.
 
-Son güncelleme: 2026-11-28
+Son güncelleme: 2026-11-29
 
 ---
 
@@ -439,6 +439,575 @@ smoke aşağıda §9'da.
 
 ---
 
+### 2.9 Bu tur — Oyun köprüsü, mikrofon ve Twitch olayları (2026-11-28)
+
+Amaç: yayıncıların sohbet dışı etkileşim mekaniklerini (oyun olayları, sesli
+komutlar, abonelik/raid/cheer, izleyici sayısı) aynı kural motoruyla
+kurgulayabilmesi. Üç faz birlikte tamamlandı:
+
+**Faz 1 — Yerel oyun köprüsü (`itc/bridges/`)**
+* `BridgeServer`: `127.0.0.1:8790` üzerinde aiohttp WebSocket (`/ws`) + `/health`.
+  Token `config.yaml` içindeki `bridge.token`; boşsa oturumluk
+  `secrets.token_urlsafe`. Kimlik `?token=` veya `X-Bridge-Token` başlığıyla,
+  `secrets.compare_digest` ile doğrulanır.
+* Protokol: gelen `{type:"event", name, user, value, data}` → `bot.feed_event`
+  (`source="game"`); giden `{type:"command", name, args}`. `bridge.send()`
+  yayınlar, `bridge.request()` yanıt bekler ve süre aşımında `BridgeError`
+  atar. `bridge.on()` / `on_command()` ile Python tarafı kancalar.
+* Bloklar: `cond_event_game` (`NAME`, `USER`), `act_game_command`
+  (`NAME`, `ARGS`). DSL: `game event "x" [from "user"]`,
+  `send game "x" with "a=1"`.
+* `bridge.enabled` kapalıyken hiçbir şey başlamaz; sohbet davranışı aynı kalır.
+
+**Faz 2 — Konuşma → kural (`itc/speech.py`)**
+* Opsiyonel `faster-whisper` (tembel import; kurulu değilse uygulama açılır).
+  Windows'ta `System.Speech` (SAPI) daemon thread'i ile canlı dikte; tanınan
+  ifade `bot.feed_event("speech", "speech", ...)` ile normal kural hattına girer.
+* Blok `cond_said_word`, DSL `I say "phrase"`. Çözümleme yalnızca
+  `message.source == "speech"` iken eşleşir; sohbet komutları bu kaynaktan
+  çalışmaz.
+* Ayar: `speech.enabled`, `speech.source` (auto/whisper/sapi), `model`,
+  `device`, `language`, `phrase_time_limit`; Studio'da "Speech" kartı.
+
+**Faz 3 — Twitch EventSub + izleyici sayısı (`itc/twitch_events.py`)**
+* `EventSubClient` WebSocket oturumu: `session_welcome` → abonelikler,
+  `notification` → `parse_notification` → `bot.feed_event("twitch", ...)`,
+  `session_reconnect`, `revocation`, üstel geri çekilme.
+* Abonelikler: `channel.follow`, `channel.subscribe`, `channel.cheer`,
+  `channel.raid`, `stream.online`, `stream.offline`. `stream.offline`
+  `viewer_count`'u sıfırlar, `live` bayrağını günceller.
+* İzleyici sayısı Helix `/streams` üzerinden `viewer_poll_seconds` (min 10,
+  varsayılan 60) aralıkla `bot.vars["viewer_count"]`'a yazılır.
+* Bloklar: `cond_viewer_count` (`OP`, `COUNT`), `cond_on_sub` (`MIN_TIER`),
+  `cond_on_raid` (`MIN_VIEWERS`), `cond_on_cheer` (`MIN_BITS`). DSL:
+  `viewers at least 10` (at most/more than/less than/exactly),
+  `someone subscribes [at tier 2]`, `a raid arrives [with at least N viewers]`,
+  `someone cheers [at least N bits]`.
+* `eventsub.enabled` false iken istemci başlamaz; `parse_notification`
+  saf fonksiyon olduğu için ağ olmadan test edilir.
+
+**Ayarlar / yapılandırma:** `itc/config.py` içine `BridgeConfig`,
+`SpeechConfig`, `EventSubConfig`; `defaults.py` varsayılanları;
+`config_store.py` kaydetme; `app.js` `SETTINGS_SCHEMA`; `i18n.js` EN/TR
+bölüm ve alan etiketleri. Yeni alanlar `config.yaml`'a yazılır — **token
+içeren dosya commit edilmez**.
+
+**Doğrulama:** `unittest discover -s tests -q` → **114 test geçti**
+(`tests/test_bridge.py`, `test_speech.py`, `test_twitch_events.py` dahil);
+`node --check` blocks.js / i18n.js / app.js temiz. `test_studio_compiler.py`
+yeni blokların derleyici dalını ve EN+TR etiket/tooltip'lerini doğruluyor.
+
+### 2.10 Bu tur — Metin yardımcıları ve izleyici profilleri (2026-11-29)
+
+**Faz 4 — bağımlılıksız metin yardımcıları (`itc/text.py`)**
+* `normalize_text` (NFKC + casefold + noktalama → boşluk), `count_emoji`,
+  `words`, `sentiment_score`, `sentiment` (positive/negative/neutral).
+* Emoji sayımı tek Unicode normal ifadesiyle: bayraklar, tag bayrakları,
+  keycap'ler, ten tonları ve ZWJ aile/meslek dizileri **tek** sayılır.
+* Duygu analizi küçük, sabit EN+TR kelime listesiyle çalışır; model veya ağ
+  gerekmez.
+* `UniqueMessageTracker`: sınırlı deque + set (300 sn / 2000 kayıt), isteğe
+  bağlı `per_user`; boş mesaj asla benzersiz sayılmaz.
+* Bloklar: `cond_unique_message`, `cond_emoji_count` (`OP`, `COUNT`),
+  `cond_sentiment` (`LABEL`). DSL: `message is unique`,
+  `emoji count at least N` (diğer karşılaştırmalar dahil),
+  `message feels "negative"` (positive/negative/neutral).
+
+**Faz 4 — kalıcı izleyici profilleri (`itc/profiles.py`)**
+* `ProfileStore`: SQLite, veri dizininde `profiles.db`. Tablo
+  `profiles(login PK, display_name, data JSON, messages, first_seen,
+  last_seen)`; thread kilidi, `:memory:` desteği.
+* API: `get`, `get_field`, `count`, `top`, `set`, `add`, `record_message`,
+  `reset(login?, key?)`, `migrate_from_dicts`, `migrate_from_store`.
+* Bot `self.profiles` ile paylaşılır; sohbet mesajları otomatik sayılır.
+  Studio `profile_store`'u önizleme ve canlı bot arasında paylaşır, kapanışta
+  kapatır. Bot yalnızca sahibi olduğu store'u kapatır (`_owns_profiles`).
+* `config.yaml` / token yazımı yok; veritabanı veri dizininde kalır.
+
+**Doğrulama:** `unittest discover -s tests -q` → **163 test geçti**
+(`tests/test_text.py`, `test_profiles.py` dahil); `node --check` temiz.
+`docs/index.html` blok/DSL tabloları ve `i18n.js` EN+TR tooltip'leri güncel.
+
+### 2.11 Bu tur — Yapay zekâ ve kaplama tuvali (2026-11-29)
+
+**Faz 5 — isteğe bağlı AI yardımcısı (`itc/ai.py`)**
+* Üç sağlayıcı, tek aiohttp istemcisi: OpenAI (`/chat/completions`),
+  Anthropic (`/messages`, `anthropic-version: 2023-06-01`) ve yerel Ollama
+  (`/api/generate`). Yeni paket gerekmez.
+* `AISettings`: `ai.json` (veri dizini) + ortam değişkenleri
+  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ITC_AI_*`). `provider: auto`
+  anahtar önekine göre seçer; anahtar yoksa Ollama'ya düşer (tamamen yerel).
+* **API anahtarı `config.yaml`'a yazılmaz.** `config.yaml` yalnızca
+  `ai.enabled/provider/model/base_url/timeout/max_tokens` taşır; anahtar
+  `ai.json` veya ortam değişkenindedir.
+* `build_request` ve `extract_text` saf fonksiyonlar; ağ olmadan test edilir.
+  Hata durumunda `AIError`; bloklar hatayı yutar ve akışı bozmaz.
+* Bloklar: `act_ai_generate` (`PROMPT`, `SAVE`), `cond_ai_judge`
+  (`EXPECT` yes/no, `PROMPT`). DSL: `ask ai "..." saving result in "reply"`
+  (isteğe bağlı `with system "..."`), `ai judges "..."`,
+  `ai says no to "..."`. AI kapalıysa blok sessizce atlanır.
+* `cond_ai_judge` mesaj başına bir istek harcar; tooltip bekleme süresi
+  önerir.
+
+**Faz 5 — kaplama tuvali (OBS / tarayıcı)**
+* `OverlayServer.canvas(op, **fields)` → SSE `{type:"canvas", op, x, y,
+  width, height, size, color, text}`; `canvas_clear()` → `op:"clear"`.
+* `overlay_assets/index.html`: `<canvas>` katmanı (z-index 30), DPR ölçekli,
+  `pixel`, `rect`, `line`, `text`, `clear` çizer. `clear` olayı tuvali de
+  temizler. Yılan, bingo ve piksel oylaması için yeterli ilkel set.
+* Bloklar: `act_canvas_draw` (`SHAPE`, `X`, `Y`, `WIDTH`, `HEIGHT`, `SIZE`,
+  `COLOR`, `TEXT`), `act_canvas_clear`. DSL: `clear canvas`.
+* Koordinatlar pikseldir; metin alanları `{name}` gibi yer tutucuları
+  destekler. OBS tarayıcı kaynağında sayfa yeniden boyutlandığında tuval
+  sıfırlanır (OBS sabit boyutta olduğu için pratikte sorun değil).
+
+**Doğrulama:** `unittest discover -s tests -q` → **191 test geçti**
+(`tests/test_ai.py`, `test_canvas.py` dahil); `node --check` blocks.js /
+i18n.js / app.js ve overlay `<script>` bloğu temiz. `docs/index.html`,
+`config.example.yaml` ve `HANDOFF` güncel.
+
+### 2.12 Bu tur — Examples sekmesi, Yardım popup'ı, if/else menüsü, TTS motoru (2026-11-29)
+
+* **Yeni `studio_ui/js/examples.js`**: 55 hazır DSL şablonu, 10 kategori,
+  EN/TR başlık+açıklama. Hepsi gerçek `compile_dsl` ile doğrulandı.
+  Yeni **Examples** sekmesi: arama, kategori renk noktası, akordeon detay,
+  renkli kod (`highlightCodeHtml` yeniden kullanılıyor), "Kod editöründe
+  kullan" ve "Kopyala".
+* **Yardım popup'ı** (`app.js`: `openBlockHelp`, `helpDiagram`): kart üzerine
+  tıklayınca yeni sekme yerine modal açılır; "ne yapar / nerede durur /
+  ne zaman kullanılır / bilmeniz iyi olur" bölümleri ve bloğun kural içindeki
+  yerini gösteren renkli şema. `ITC.blockHelp` ile blok bazında özel metin
+  yazılabilir; yoksa kategoriye göre TR/EN varsayılanlar kullanılır.
+* **if/else sağ tık menüsü** (`blocks.js`: `ifContextMenu`, `rebuildIf`):
+  else ekle/kaldır, else-if ekle/kaldır. `elseIfCount_` + `hasElse_`,
+  `saveExtraState`/`loadExtraState` ile saklanır; `ELSEIF_CONDITIONn` /
+  `ELSEIF_DOn` derleyici tarafından iç içe `ConditionalAction` zincirine
+  çevrilir (compiler.py:752-775).
+* **TTS motor seçimi**: `tts.engine` = `auto|sapi|onecore`; Ayarlar'da
+  açılır liste ve TR/EN ipucu. PowerShell `CREATE_NO_WINDOW` ile açılmıyor.
+* **Dashboard**: botun `moderation` olayı artık akışta (`feed.mod.ban`,
+  `timeout`, `unban`, `delete`, `announce`, `shoutout`); kuru çalışma ve
+  başarısızlık işaretlenir.
+* **Blok düzenleme solukluğu**: `.blocklyEditableText.editing` SVG metni
+  gizlenir; `.blocklyHtmlInput` opak yüzey + tam opaklık alır.
+* **Dökümantasyon**: `docs/docs.js` içine küçük sözdizimi renklendirici
+  (`tok-com/str/ph/num/kw`, iki tema rengi) ve Örnekler sekmesi açıklaması.
+* **Build**: `build_exe.bat` eski dist klasörünü/zip'i siler, `--clean`
+  kullanır, çıktı tarihlerini yazar. Bu turda yeniden derlendi; zip içindeki
+  exe 29.11.2026 13:31. Donmuş exe başsız modda 200 döndü.
+* **Doğrulama**: 191 test geçti; headless DOM'da Examples=55 şablon,
+  Help=76 tıklanabilir kart; `session-report.txt` oluşturuldu ve bundan sonra
+  her oturum sonunda güncellenecek (§11.6).
+
+### 2.13 Bu tur — AI ajanı, yüzde dalları, custom konum, examples ve exe (2026-11-29)
+
+* **AI blokları birleştirildi.** `cond_ai_judge` artık tek ve özelleştirilebilir
+  blok: `PROMPT` (görev), `EXPECT` (beklenen yanıt), `OPTIONS` (virgüllü izinli
+  yanıtlar). Eski sabit olumlu/olumsuz/tehdit komutları kaldırıldı. Toolbox'ta
+  yeni **AI** kategorisi (`toolbox.ai`); `cond_ai_judge` + `act_ai_generate`
+  burada. DSL: `ai judges "soru" [is "yanıt"] [from "mesaj"]`,
+  `ai says no to "soru"` ve `ask ai "..." saving result in "var"`.
+* **AI doğrulaması.** `compiler.py:_require_ai` ve `dsl.py:_require_ai`, AI
+  etkin/bağlı değilken o kuralı `ai_not_configured` (DSL: `dsl_ai_not_configured`)
+  ile geçersiz sayar. Programın diğer kuralları derlenmeye devam eder.
+* **AI ajanı (sağ alt baloncuk).** Yalnızca AI bağlıyken görünür
+  (`state.ai.connected`). `studio_ui` içinde `#ai-agent`, `#ai-agent-panel`,
+  `#ai-agent-log`, formu ve baloncuğu var. `POST /api/agent {prompt}` →
+  `itc/studio/agent.py`: modelden `reply`, `code`, `plan` JSON'u ister;
+  `plan_to_workspace` beyaz listeyle gerçek Blockly bloklarına çevirir;
+  `runtime.agent_generate` DSL'i de derleyip sorunları döndürür. Arayüzde
+  "Put in Code tab" ve "Add as blocks" düğmeleri vardır; engellenen/bozuk
+  yanıtlar Türkçe/İngilizce hata satırı olarak görünür.
+* **Yüzde tabanlı rastgele dal.** `act_random_branch`: varsayılan 2 dal,
+  `PCT0`/`PCT1` düzenlenebilir, dal ekle/kaldır; toplam 100 değilse oranlanır
+  (20/30 → %40/%60). `extraState.branchCount`, `PCTn`, `DOn` alanları.
+* **Poll seçenekleri ayrı alanlar.** `act_poll_start` artık her seçenek için
+  `OPTION0..7` alanı kullanır (eski `OPTIONS` geriye uyumlu okunur).
+* **if/else etiketi düzeltmesi.** Else kaldırılınca SVG etiketi de kalkıyor;
+  geri eklenince tek "else" yazısı kalıyor (önceki turdaki `rebuildIf`).
+* **Custom kaplama konumu.** Dört overlay eyleminin `POSITION` listesine
+  `custom` eklendi; seçilince `X`/`Y` alanları görünür. Derleyici
+  `custom:<x>,<y>` üretir; `overlay_assets/index.html` bu değeri %0–100
+  aralığına kırpıp metin/medya katmanını mutlak konumlandırır.
+* **Examples genişletildi.** 55 → **65** şablon; 10 yeni gelişmiş örnek
+  (puan dükkânı, HTTP skor tabelası, OBS yönetmeni, hype treni, çekiliş,
+  moderasyon merdiveni, AI yardımcı sunucu, fonksiyonlu karşılama, kilometre
+  taşları, akıllı filtreler). Her kartta **Code** ve **Block view** var;
+  blok görünümü satır girintisinden renkli blok çipleri üretir. 65 örneğin
+  tamamı gerçek `compile_dsl` ile hatasız derlendi.
+* **Dökümantasyon.** `#games` (Minecraft köprüsü) ve `#ai-agent` bölümleri;
+  antivirüs/SmartScreen için Authenticode (`signtool`) notu; AI koşul
+  tablosu yeni blok alanlarına göre güncellendi.
+* **Exe / veri klasörü.** `assets/version_info.txt` + spec `version=` ile
+  exe dosya özellikleri dolu. `ProfileStore` bozuk/kilitli SQLite'da
+  `:memory:`'ye düşüyor (`state.app.profilesPersistent/profilesError`).
+  `prepare_data_dir` artık yazılamayan klasörde (ör. Program Files)
+  `%APPDATA%/InteractiveTwitchChat`'e düşüyor; bu yüzden "Unable to open
+  database" yerine uygulama açılıyor (geçici profiller, uyarı logda).
+* **Doğrulama**: **206 test** geçti; `node --check` dört JS dosyasında temiz;
+  headless Edge/CDP ile 65 örnek, Code+Block görünümü, AI baloncuğu ve
+  panel, sahte Ollama ile uçtan uca "code + blocks" ekleme doğrulandı;
+  donmuş exe `--no-window --no-browser --port 8804` ile açıldı,
+  `profilesPersistent: true`, sürüm kaynağı 1.0.0.0. Yeniden derlenen
+  `dist/InteractiveTwitchChat/` + zip bu değişiklikleri içerir.
+
+### 2.14 Bu tur — Örnek kapsamı, ağırlıklı rastgele DSL, son derleme (2026-11-29)
+
+* **DSL: ağırlıklı rastgele.** `random branch:` (diğer adları `chance:`,
+  `weighted random:`) altında girintili `70%:` dalları okunur; her dal en az
+  bir eylem içermeli ve en az iki dal gerekir. Yüzdeler görecelidir; toplam
+  100 olmak zorunda değildir. Derleyici `RandomBranchAction(branches=...)`
+  üretir, görsel bloktaki `PCTn`/`DOn` yapısıyla aynıdır.
+* **DSL: kalan gelişmiş eylemler.** `draw pixel|rect|line|text at X Y ...`
+  (`color`, `width`, `height`, `size`, `text`), `clear canvas`,
+  `obs request "<ad>" [with "<json>"]`, `stop obs` ve `run code "..."`.
+  Hatalı Python `dsl_bad_python` olarak satır numarasıyla raporlanır.
+  `draw giveaway` eski davranışını korur.
+* **Examples 65 → 70.** `adv-canvas-doodle`, `adv-obs-raw-request`,
+  `adv-dict-maintenance`, `adv-logic-combinations`, `adv-weighted-loot`
+  eklendi. Son örnek hem ağırlıklı `random branch:` hem de bekleme süreli
+  `when always` kullanır. Katalogdaki her koşul ve eylem bloğu artık en az
+  bir örnek akışında görünür.
+* **Dökümantasyon.** `#lang-blocks` başlığı "Repeat, if and weighted random"
+  oldu; `random branch:` sözdizimi EN/TR örneğiyle eklendi.
+* **Doğrulama.** `tests/test_studio_dsl.py` 24 test (ağırlıklı dal ve eksik
+  dal hataları dahil); tam paket **212 test OK**. 70 örnek, AI etkin botla
+  `compile_dsl` üzerinden hatasız derlendi (AI etkin değilken AI örnekleri
+  `dsl_ai_not_configured` verir — beklenen). `node --check` tüm
+  `studio_ui/js/*.js` dosyalarında temiz.
+* **Son derleme.** `build_exe.bat` ile onedir + zip yenilendi; donmuş exe
+  `--no-window --no-browser --port 8804` ile açıldı, `/js/examples.js`
+  70 örnek sundu, sürüm kaynağı 1.0.0.0.
+
+### 2.15 Aktif tur — devam eden büyük düzeltme listesi (2026-11-29, 21:45)
+
+> **Not:** Bu oturum beklenmedik şekilde kesilebilir. Aşağıdaki liste, kesinti
+> sonrası tam olarak bu noktadan devam edilebilmesi için tutulur. Yeni bir
+> oturum açılırsa önce bu bölümü, sonra `session-report.txt` §5'i okuyun.
+> Tamamlanan maddeyi `[x]`, devam edeni `[~]` yapın.
+
+**Kullanıcının bu turdaki talepleri (öncelik sırasıyla):**
+
+1. `[~]` **dist'teki normal .exe penceresi açılmıyor** (hata da vermiyor).
+   Teşhis: Process yaşıyor fakat `MainWindowHandle = 0`. `startup-error.log`
+   yalnızca "starting" satırı içeriyor; yeni `studio.log` kaydı yok; yani
+   `main()` içindeki `import webview` (app.py:81) veya hemen sonrası
+   kilitleniyor. `--no-window` / `--browser` çalışıyor. Eski logda
+   `Cannot find Microsoft.Web.WebView2.Core.dll` kaydı var; DLL artık
+   `_internal/webview/lib/` içinde fakat pywebview onu `sys.argv[0]`
+   dizininde ve `sys._MEIPASS` kökünde arıyor. Plan:
+   - `_install_crash_logging`'e aşama işaretleri ekle (import öncesi/sonrası,
+     session start, create_window, start).
+   - `import webview`'i kilitlenmeye karşı bir **izleyici thread + zaman
+     aşımı** ile yap; kilitlenirse otomatik `_run_browser`'a düş.
+   - Alternatif: `webview/lib/*.dll` dosyalarını spec ile exe yanına
+     (`dist/InteractiveTwitchChat/`) da kopyala; PyInstaller datasına ekle.
+   - Normal modda pencere açılmazsa **görünür** hata kutusu/log yaz.
+
+2. `[ ]` **Commit** — tüm işler bitince `git add` + commit + push
+   (kullanıcı açıkça izin verdi). `config.yaml`, token ve `data*/` commit
+   edilmeyecek.
+
+3. `[ ]` **Gereksiz dosya temizliği** — `build/`, `__pycache__`, eski
+   `browser-profile`, `data-*` ve dist içindeki kullanılmayan büyük dosyaları
+   tespit edip kaldır. Kaynak/doküman/test silinmeyecek.
+
+4. `[ ]` **Advanced examples gerçekten büyük ve ilginç olsun** — mevcut
+   "kullanmak için kullanılmış" hissini gider: birbirine bağlı çok rulolu,
+   oyunlaştırılmış, canvas + dict + HTTP + AI + poll/giveaway + fonksiyon
+   kullanan senaryolar (ör. chat RPG, boss savaşı, auction, heist, boss
+   raid, kule savunma, trivia ligi, market ekonomisi).
+
+5. `[ ]` **Komutlara argüman desteği** — `!buy X` → `{args}`, `{arg1}`,
+   `{arg2}`; DSL, blok ve runtime. Mevcut `{content}` davranışı korunacak.
+   Blokta argüman sayısı/placeholder açıklaması ve örnekler.
+
+6. `[ ]` **Examples Block View gerçek editör bloklarını göstersin** — metin
+   çipi yerine Blockly workspace (readonly) ile gerçek blok görünümü.
+   `Use in block editor` düğmesi ekle ve örneğin bloklarını editöre yükle.
+
+7. `[ ]` **Use in Code editor** mevcut kodu silmesin; son satırın altına
+   ekleyip kullanıcıya bildirsin.
+
+8. `[ ]` **if bloğundaki `%1` etiketi** — neden göründüğünü bul, düzenlenebilir
+   değilse kaldır (muhtemelen Blockly field/argument placeholder'ı).
+
+9. `[ ]` **Variables kategorisi** — yeni değişken oluşturunca o değişkene ait
+   sürüklenebilir blok toolbox'a eklensin; change variable isim alanına
+   yazılabilsin/otomatik tamamlansın.
+
+10. `[ ]` **Validation highlight takılı kalıyor** — hata düzeltilip kural
+    geçerli olunca blok highlight temizlensin.
+
+11. `[ ]` **Open overlay hatası** — düzelt; overlay URL'sini ve OBS browser
+    source linkini göster.
+
+12. `[ ]` **OBS WebSocket bağlantısı** — Ayarlar'da girilen host/port/şifre
+    kaydedilmiyor veya bağlantı kurulmuyor; OBS hâlâ off. Kaydet + yeniden
+    bağlan + canlı durum göster. Bağlantı bilgileri ekranında OBS'deki
+    sunucu ayarlarıyla eşleşen alanlar ve "Test connection" düğmesi.
+
+13. `[ ]` **Overlay test araçları** — yayın açmadan fotoğraf, video, alert,
+    text, canvas testi; "Test media" düğmesi.
+
+14. `[ ]` **Simulation mode** — kullanıcı adı + mesaj girerek başka biri gibi
+    mesaj gönderme; özel kelimeleri test etme. Mevcut `/api/simulate`
+    altyapısını tek mesaja uyarla; UI'da test paneli.
+
+15. `[ ]` **Docs tamamen güncellenecek** — Minecraft bağlama örneği dahil,
+    eksik/geri kalmış tüm bölümler; yeni argüman, block view, test media,
+    simulation, OBS bağlantısı belgelenmeli.
+
+**Şu ana kadar bu turda yapılanlar:**
+
+* `[x]` `random branch:` DSL + testler + örnek (önceki turdan).
+* `[x]` 70 örnek compile doğrulaması (önceki turdan).
+* `[x]` Normal exe sorunu teşhis edildi: webview aşamasında takılma.
+
+**Devam noktası:** app.py'ye aşamalı startup logu ekle ve build al; normal
+exe'nin nerede takıldığını kesinleştir. Sonra sırasıyla 3→15.
+
+---
+
+### 2.16 Bu tur — kesintiye uğradı, buradan devam (2026-11-30)
+
+> **DURUM (2026-11-30 ikinci yarı): devam oturumu tamamlandı.**
+> Aşağıdaki ilk yarı notları tarihsel kayıt olarak korunuyor; güncel sonuçlar
+> §2.16b "Devam oturumu sonuçları" başlığında.
+> Kod tabanı derlenir, testler geçer ve exe yeniden build edilip doğrulanır.
+
+**Bu oturumda tamamlananlar:**
+
+* `[x]` **Exe açılmama kök nedeni bulundu ve iki katmanlı düzeltildi.**
+  - Gerçek hata: pythonnet varsayılan `netfx` yükleyicisi
+    `Python.Runtime.Loader.Initialize` çözemiyor
+    (`RuntimeError: Failed to resolve ... from pythonnet/runtime/Python.Runtime.dll`).
+  - `PYTHONNET_RUNTIME=coreclr` `import clr`'ı düzeltiyor, fakat varsayılan
+    CoreCLR config yalnızca `Microsoft.NETCore.App` istiyor; pywebview'in
+    WinForms arka ucu `System.Windows.Forms` arıyor ve
+    `FileNotFoundException` alıyor.
+  - Çözüm `itc/studio/app.py` içinde yeni `_configure_dotnet(data_dir)`:
+    `data_dir/.dotnet/runtimeconfig.json` yazar
+    (`Microsoft.WindowsDesktop.App 8.0.0`, `rollForward: LatestMajor`) ve
+    `PYTHONNET_RUNTIME=coreclr` + `PYTHONNET_CORECLR_RUNTIME_CONFIG` ayarlar.
+    Yazma başarısız olursa sessizce devam eder (tarayıcı moduna düşer).
+  - `webview.start(storage_path=...)` artık `data_dir/webview` kullanıyor
+    (AppData yazılamayan makinelerde profil hatası olmasın).
+  - `_open_app_window(url, data_dir)` ve `_browser_fallback(..., data_dir)`
+    eklendi; Edge/Chrome profili artık `data_dir/browser-profile` altında.
+    Bu, "uygulama penceresi hemen kapanıyor" hatasının çözümüydü.
+  - **Doğrulama:** `.venv/Scripts/python.exe` ile native Studio başlatıldı
+    (arka plan görevi `bnl38o422`, çıkış 0). Pencere başlığı/rebuild sonrası
+    exe doğrulaması **yapılmadı**; bir sonraki oturumda `dist` yeniden
+    build edilip `Start-Process` + `MainWindowTitle` ile doğrulanmalı.
+
+* `[x]` **Komut argümanları** — `itc/actions.py` içine `message_arguments()`
+  eklendi; `{args}`, `{arguments}`, `{arg_count}`, `{arg1}..{arg20}` üretir.
+  `ActionContext.render` bunları `data`'ya ekler. `itc/dicts.py`
+  `render_template` da aynı anahtarları destekler. Örnek: `!buy 3 hats` →
+  `{arg1}=3`, `{arg2}=hats`, `{args}=3 hats`.
+  Sıradaki: blok tooltip/i18n ve docs'ta anlatım.
+
+* `[x]` **Overlay / OBS / simülasyon test altyapısı** — `itc/studio/runtime.py`:
+  `ensure_test_overlay`, `stop_test_overlay`, `overlay_url`, `open_overlay`,
+  `test_overlay_media`, `test_obs`, `simulate_message`; `server.py` yeni uçlar:
+  `POST /api/overlay/test`, `POST /api/obs/test`, `POST /api/simulate/message`;
+  `open_overlay` artık 200/500 döner. `overlay_assets/test-card.svg` eklendi.
+  `index.html` + `app.css` + `app.js` test paneli eklendi
+  (`#btn-open-overlay-dash`, `#btn-test-photo/alert/text/clear/video`,
+  `#btn-test-obs`, `#test-user/#test-role/#test-text/#btn-send-test`).
+  i18n anahtarları EN/TR eklendi (dash.* / test.*).
+
+* `[x]` **Validation highlight** — `app.js`: `highlightedBlockId` +
+  `highlightTimer`; `focusBlock` 2600 ms sonra `clearBlockHighlight()` çağırır;
+  workspace değişiminde highlight temizlenir.
+
+* `[x]` **Use in Code editor artık ekliyor** — `loadExampleIntoEditor` mevcut
+  kodu silmiyor, sonuna iki boş satırla ekliyor ve imleci sona alıyor.
+  **EKSİK:** `examples.appended` i18n anahtarı henüz `i18n.js`'e eklenmedi
+  (EN/TR). Eklenmezse toast'ta anahtar adı görünür.
+
+* `[x]` **if bloğundaki `%1`** — `blocks.js` `installIfMutator` artık
+  `ifLabel(...)` kullanıyor (`%1` temizleniyor).
+
+* `[x]` **Variables kategorisi** — `ITC.readVariables(workspace)`
+  (`act_set_var`/`act_change_var` VAR alanlarını tarar) eklendi;
+  `buildToolbox()` "variables" kategorisine her değişken için önceden dolu
+  `act_set_var` + `act_change_var` blokları koyuyor.
+  **EKSİK:** yeni değişken adı yazıldıkça toolbox'ın canlı yenilenmesi
+  (`syncFunctions` imzasına değişken eklendi, fakat toolbar refresh akışı
+  uçtan uca test edilmedi).
+
+* `[x]` **Survey:** 70 örneğin tamamı tarandı. Kullanılan DSL yapıları:
+  96 when, 32 reply, 28 say, 23 show, 16 announce, 9 log, 8 delete, 7 clear,
+  5 play, 5 wait, 5 set, 4 switch, 4 if/else, 4 send, 4 call, 4 draw,
+  3 timeout/start/stop/increase/ask, 2 every/function/unban/hide/change,
+  1 shoutout/repeat/ban/cancel/end/speak/obs/run/random, 70%/25%/5%.
+  Koşul başlıkları da sınırlı ve DSL parser'ın tamamıyla eşleşiyor.
+
+**YARIDA KALAN İŞ — gerçek Block View (öncelik 1):**
+
+Plan kararı: **DSL'i JS'te yeniden yazmak yerine sunucuda derleyip Blockly
+JSON'a çevirmek.** `compile_dsl` zaten tam AST üretiyor; kapanış (closure)
+döndüren action factory'leri alanlarını kaybettiği için `itc/studio/dsl.py`
+içine `_tag(action, block_type, **fields)` yardımcısı eklendi ve şu an
+kapanış döndüren dallar etiketlendi: reply, send_chat (say/send chat),
+announce, shoutout, ban_author/user, timeout_author/user, unban_user,
+delete_message, show_text/alert/image/video, show/hide source,
+set_obs_text, obs_scene, speak, wait, log, play_media.
+`_tag` etiketi `action.dsl_meta = {"type": ..., "fields": {...}}` olarak durur
+ve çalışma zamanını etkilemez.
+
+**Sıradaki adımlar (aynen bu sırayla):**
+
+1. `itc/studio/blockify.py` oluştur:
+   - `trigger_to_block(trigger) -> dict`: AlwaysTrigger→cond_always,
+     KeywordTrigger→cond_contains (MODE contains/word/starts/ends/regex;
+     IGNORE_CASE), UserTrigger→cond_from_user, EveryNthMessage→cond_nth
+     (MODE every), NthMessage→cond_nth (MODE exactly),
+     RandomChanceTrigger→cond_random, BurstTrigger→cond_burst,
+     CooldownTrigger→cond_cooldown (INNER iç içe, PER_USER =
+     not global_cooldown), OnceTrigger→cond_once, AnyTrigger→cond_or,
+     AllTrigger→cond_and, NotTrigger→cond_not, RoleTrigger→cond_role,
+     ChatCommandTrigger→cond_command (COMMAND = prefix+command, WHO =
+     admin/everyone), FirstMessageTrigger→cond_first_message,
+     LengthTrigger→cond_length, ViewerCountTrigger→cond_viewer_count,
+     TwitchEventTrigger→cond_on_sub/cond_on_raid/cond_on_cheer,
+     UniqueMessageTrigger→cond_unique_message, EmojiCountTrigger→
+     cond_emoji_count, SentimentTrigger→cond_sentiment, AIJudgeTrigger→
+     cond_ai_judge, EventGameTrigger→cond_event_game,
+     SaidWordTrigger→cond_said_word, VariableCompareTrigger→cond_var,
+     DictCompareTrigger→cond_dict.
+   - `action_to_block(action)`: `SequenceAction` zinciri; `dsl_meta` varsa
+     onu kullan; extras sınıfları niteliklerinden eşle:
+     ConditionalAction→act_if (CONDITION/DO/ELSE), RepeatAction→act_repeat,
+     RandomBranchAction→act_random_branch (PCT0/DO0/PCT1/DO1),
+     CallUserFunctionAction→act_call_function (FUNC/ARGS),
+     StartRaffleAction→act_raffle_start, DrawRaffleAction→act_raffle_draw,
+     CancelRaffleAction→act_raffle_cancel, StartPollAction→act_poll_start
+     (OPTION0.., `extraState.optionCount`), EndPollAction→act_poll_end,
+     Set/Change/Dict*Action→act_set_var/act_change_var/act_dict_*,
+     HttpRequestAction→act_http, ObsRequestAction→act_obs_request,
+     PythonCodeAction→act_print_code, CanvasDrawAction→act_canvas_draw,
+     CanvasClearAction→act_canvas_clear, ClearOverlayAction→
+     act_clear_overlay, ClearMediaAction→act_clear_media, StopMediaAction→
+     act_obs_stop, WaitAction→act_wait, GameCommandAction→
+     act_game_command, AIGenerateAction→act_ai_generate.
+   - `program_to_workspace(program)` → `{"blocks":{"languageVersion":0,
+     "blocks":[itc_rule ...]}}`; kurallar `x/y` ile dizilsin. Function
+     tanımları varsa `itc_function` blokları da üretilsin.
+   - Derleme için bot stub'ı: `SimpleNamespace(config=SimpleNamespace(
+     commands=SimpleNamespace(prefix="!", admin_users=[], allow_mods=True)),
+     ai_enabled=True, vars={}, dicts=None)`.
+2. `itc/studio/server.py` yeni uç: `POST /api/dsl/blocks` → `{code}` alır,
+   `compile_dsl` + `program_to_workspace` sonucu `{ok, workspace, issues}`
+   döner. Hata olsa bile kısmi workspace dönmeli.
+3. `studio_ui/js/app.js`:
+   - `exampleBlockView` şu an metin çipi (satır 3195 civarı). Bunu koruyup
+     **fallback** yap; örnek `<details>` ilk açıldığında `/api/dsl/blocks`
+     çağır, dönen JSON'u read-only Blockly workspace'e yükle.
+   - Her örnek için ayrı `div`; yalnızca açılan örnekte `Blockly.inject`
+     (70 workspace birden açılmasın), kapanınca `dispose()`.
+     Seçenekler: `readOnly: true, media: "vendor/blockly/media/"`,
+     `zoom: {controls:false, wheel:false, startScale:0.75}`, tema
+     `ITC.themeFor(theme)`.
+   - Yeni buton `examples.useBlocks` ("Use in block editor"):
+     aynı workspace JSON'unu mevcut `insertAgentBlocks` mantığıyla ana
+     workspace'e ekle; `itc_rule` köklerini altta konumlandır, `saveProgram(true)`.
+     `insertAgentBlocks` şu an ajan penceresini kapatıyor; ortak bir
+     `appendWorkspaceBlocks(incoming, toastKey)` fonksiyonu çıkar.
+4. `studio_ui/js/i18n.js`: `examples.appended`, `examples.useBlocks`,
+   gerekirse block view hata anahtarları — **hem EN hem TR**.
+5. Test: `/api/dsl/blocks` için `tests/test_studio_dsl.py`'ye 70 örneğin
+   hepsini dönüştüren bir test (her workspace'te en az bir `itc_rule`,
+   istisnasız). `node --check` app.js/blocks.js/i18n.js/examples.js.
+
+**Diğer kalan işler (2.15 listesinden):**
+
+* `[ ]` Advanced examples rework (chat RPG, boss savaşı, açık artırma, heist,
+  trivia ligi, market ekonomisi; canvas+dict+HTTP+AI+poll/giveaway+fonksiyon).
+* `[ ]` Docs tamamen güncelle (Minecraft bağlama örneği, argümanlar,
+  block view, test media, simülasyon, OBS bağlantısı).
+* `[ ]` `examples.appended` i18n anahtarı.
+* `[ ]` Test suite: args, overlay test, obs test, simulate_message, toolbox
+  variables, highlight, examples.
+* `[ ]` Gereksiz dosya temizliği (`build/`, `__pycache__`, eski profiller,
+  `itc_probe_dir/`, `session-report.txt`? Kaynak/docs/test silinmeyecek).
+* `[ ]` **Yeniden build** (`pyinstaller --noconfirm InteractiveTwitchChat.spec`)
+  ve native pencere doğrulaması; sonra zip.
+* `[ ]` `session-report.txt` yeni tarihli bölüm + Türkçe genel değerlendirme.
+* `[ ]` **Commit + push** (kullanıcı izin verdi; `config.yaml` ve `data*/`
+  commit edilmeyecek). Commit mesajı sonunda
+  `Co-Authored-By: Claude Code <noreply@anthropic.com>`.
+
+**Kesinlikle korunacaklar:** PyInstaller onedir (onefile yok), EN+TR i18n,
+neon/glow/gradient/emoji yok, `config.yaml`/token commit edilmez.
+
+---
+
+### 2.16b Devam oturumu sonuçları (2026-11-30, son tur)
+
+**Kök neden (exe penceresi):** pywebview 6.2.1 + pythonnet 3.2.1, bu makinedeki
+.NET 10 masaüstü çalışma zamanında iki noktada kırılıyordu:
+
+1. `from Microsoft.Win32 import SystemEvents` — CoreCLR'da
+   `Microsoft.Win32.SystemEvents` assembly'si kendiliğinden yüklenmiyor.
+2. `webview.platforms.winforms` import edilirken `OpenFolderDialog` sınıfı
+   `System.Windows.Forms.FileDialogNative+IFileDialog` tipini arıyor; bu tip
+   .NET 10'da kaldırılmış, sınıf gövdesi import anında çöküyordu.
+
+**Çözüm:** pywebview'in upstream `master` dalındaki düzeltmeleri içeren sürümü
+kullanılıyor. Wheel `vendor/` altında sabit olarak duruyor:
+
+```
+vendor/pywebview-6.2.2.dev66+gbfa077ba5-py3-none-any.whl
+pywebview @ commit bfa077ba5f7795adc1f5116792a20b99446da3f0
+```
+
+`requirements.txt` bu wheel'i, `build_exe.bat` ise artık `pywebview`ı ayrıca
+kurmuyor (çift kurulum/çakışma yok). `_configure_dotnet` korunuyor; upstream
+`webview/lib/pywebview-runtimeconfig.json` zaten WindowsDesktop ister, bizim
+`data_dir/.dotnet/runtimeconfig.json` dosyamız önceliklidir.
+
+**Doğrulama (hepsi bu makinede, OBS açıkken):**
+
+* `python -m unittest discover -s tests -q` → **224 test OK**.
+* `node --check` → app.js, examples.js, blocks.js, i18n.js temiz.
+* Yeni pywebview ile venv native pencere: başlık
+  `InteractiveTwitchChat Studio` (port 8814) — çalışıyor.
+* Yeniden derlenen donmuş exe, native pencere: başlık
+  `InteractiveTwitchChat Studio` (port 8815, `dist/...exe`) — **exe artık
+  gerçekten pencere açıyor**.
+* Donmuş exe `/health`, `/api/state` (`frozen: true`), `/api/dsl/blocks`
+  (function + rule blokları doğru) — OK.
+* OBS: temiz veri klasöründe şifre boşken test "ulaşılamıyor" diyor (doğru);
+  `POST /api/config` ile şifre kaydedilince `POST /api/obs/test` →
+  `{"ok": true, "scene": "Sahne", "url": "ws://127.0.0.1:4455"}`. Yani
+  ayar kaydetme + bağlantı testi uçtan uca çalışıyor.
+* Overlay: `POST /api/overlay/test` görsel/metin gönderiyor; SSE
+  `/events` istemcisi `hello` ve `text` olaylarını aldı.
+* Simülasyon: `/api/bot/start` (simulate) → `/api/simulate/message`
+  `{"user":"ada","text":"hello world friends"}` → kural ateşledi, bot yanıtı
+  `@ada Hi ada, you said hello world friends` ({name} ve {args} doğru).
+* UI: 75 örnek yüklendi; `adv-boss-raid`, `adv-market-economy`,
+  `adv-heist-night`, `adv-text-adventure`, `adv-auction-house` mevcut.
+* Docs: Minecraft/oyun köprüsü, argümanlar, test paneli, OBS bağlantısı
+  bölümleri hem kaynakta hem `dist/.../_internal/docs` içinde (md5 eşit).
+
+**Temizlik:** `.tmp/` (324M), `.tmp-data/` (375M), `build/` (24M),
+`itc_probe_dir/`, `itc_pyz.pyz`, tüm `__pycache__`, `.pytest_cache`,
+`.tmp_dd.json` silindi; `.tmp-data/` `.gitignore`'a eklendi. Depo ~110M
+(`dist` ve `.venv` dahil).
+
+**Paket:** `dist/InteractiveTwitchChat.zip` yeniden üretildi (19 MB,
+30.11.2026 12:07); klasördeki exe 30.11.2026 11:38.
+
+**Kalan risk:** gerçek Twitch kanalıyla canlı test bu makinede yapılmadı
+(token yok); OBS tarafı yerel olarak doğrulandı. Dağıtım öncesi kısa bir
+canlı yayın testi önerilir.
+
+---
+
 ## 3. Mimari ve veri akışı
 
 ```
@@ -496,6 +1065,7 @@ studio.py → itc.studio.app → StudioServer (aiohttp, 127.0.0.1:8766)
 | POST | `/api/rules/toggle` | `{name, enabled}` → tek kuralı aç/kapa (`ui.json.disabledRules`) |
 | GET | `/api/dicts` | `{summary:{ad:sayı}, data:{ad:{anahtar:değer}}}` |
 | POST | `/api/dicts/clear` | `{name?}` → sözlüğü (veya tümünü) temizle |
+| POST | `/api/agent` | `{prompt}` → AI ajanı: `{ok, reply, code, workspace, issues, ai}`; AI yoksa 400 `ai_not_configured` |
 | POST | `/api/open` | `{target:"data"\|"media"\|"overlay"\|"docs"}` |
 | POST | `/api/quit` | Uygulamayı kapat |
 | GET | `/api/events` | SSE: `hello`, `state`, `log`, `feed`, `bye` |
@@ -520,6 +1090,10 @@ paket olabilir. `runtime` iki biçimi de kabul eder.
   rules, mediaQueue, raffleActive, pollActive, error, startedAt`.
 * `state["program"]`: `ruleCount, issues[{level,code,blockId,message,params}],
   savedAt`.
+* `state["ai"]`: `{enabled, connected, provider, model}`. `connected` yalnızca
+  Ayarlar'da AI etkin ve sağlayıcı kullanılabilir olduğunda true'dur; ajan
+  baloncuğu buna bakar. AI blokları bağlı değilken `ai_not_configured` /
+  `dsl_ai_not_configured` hatası üretir.
 * `state["ui"]`: `language, theme, sidebar`. Arayüz açılışta `ui.language` ile
   localStorage'ı eşitlemeli; farklıysa kaydet + **sayfayı yenile** (Blockly
   yerelleştirmesi yükleme anında seçilir).
@@ -563,6 +1137,17 @@ ayrıştırılır (virgül → nokta). Checkbox değerleri `"TRUE"`/`"FALSE"`.
 | `cond_first_message` | — | |
 | `cond_length` | `MIN`, `MAX` | |
 | `cond_var` | `VAR`, `OP`, `VALUE` | OP: `= != > < >= <=` |
+| `cond_dict` | `DICT`, `KEY`, `OP`, `VALUE` | OP: exists/missing/`= != > < >= <=` |
+| `cond_said_word` | `WORD` | mikrofon/eşleşen ifade; `\|` ile alternatif |
+| `cond_event_game` | `NAME`, `USER` | oyun köprüsü olayı; USER boş → herkes |
+| `cond_viewer_count` | `OP`, `COUNT` | canlı izleyici sayısı (`bot.vars`) |
+| `cond_on_sub` | `MIN_TIER` | abonelik kademesi (1/2/3) |
+| `cond_on_raid` | `MIN_VIEWERS` | 0 → her boyut |
+| `cond_on_cheer` | `MIN_BITS` | 1 → her miktar |
+| `cond_unique_message` | — | son 5 dk aynı metin yoksa |
+| `cond_emoji_count` | `OP`, `COUNT` | emoji sayısı (bayrak/ZWJ tek) |
+| `cond_sentiment` | `LABEL` | positive/negative/neutral (sözlük) |
+| `cond_ai_judge` | `PROMPT`, `EXPECT`, `OPTIONS` | görev + beklenen yanıt + virgüllü seçenekler; AI açık olmalı; mesaj başına istek |
 
 ### Eylemler (statement)
 | type | alanlar / girişler |
@@ -577,10 +1162,10 @@ ayrıştırılır (virgül → nokta). Checkbox değerleri `"TRUE"`/`"FALSE"`.
 | `act_ban_user` | `USER`, `REASON` |
 | `act_timeout_user` | `USER`, `SECONDS`, `REASON` |
 | `act_unban_user` | `USER` |
-| `act_play_media` | `PATH`, `SOURCE` (auto/obs/overlay), `VOLUME` (0–100), `DURATION`, `POSITION` (center/top/bottom/left/right/full), `TITLE` |
-| `act_show_image` | `PATH`, `DURATION`, `POSITION`, `SIZE` (contain/cover) |
-| `act_show_video` | `PATH`, `DURATION`, `POSITION`, `VOLUME` (0–100) |
-| `act_show_text` | `TEXT`, `DURATION`, `POSITION` (top/center/bottom), `STYLE` (caption/huge/quiet) |
+| `act_play_media` | `PATH`, `SOURCE` (auto/obs/overlay), `VOLUME` (0–100), `DURATION`, `POSITION` (center/top/bottom/left/right/full/custom + `X`,`Y`), `TITLE` |
+| `act_show_image` | `PATH`, `DURATION`, `POSITION` (center/top/bottom/left/right/full/custom + `X`,`Y`), `SIZE` (contain/cover) |
+| `act_show_video` | `PATH`, `DURATION`, `POSITION` (center/top/bottom/left/right/full/custom + `X`,`Y`), `VOLUME` (0–100) |
+| `act_show_text` | `TEXT`, `DURATION`, `POSITION` (top/center/bottom/custom + `X`,`Y`), `STYLE` (caption/huge/quiet) |
 | `act_show_alert` | `TEXT`, `DURATION`, `TITLE` |
 | `act_speak` | `TEXT`, `VOICE` |
 | `act_obs_scene` | `SCENE` |
@@ -595,7 +1180,7 @@ ayrıştırılır (virgül → nokta). Checkbox değerleri `"TRUE"`/`"FALSE"`.
 | `act_raffle_start` | `DURATION`, `KEYWORD`, `WINNERS` |
 | `act_raffle_draw` | — |
 | `act_raffle_cancel` | — |
-| `act_poll_start` | `QUESTION`, `OPTIONS` (`\|` veya satır ayrık), `DURATION` |
+| `act_poll_start` | `QUESTION`, `OPTION0..7` (her seçenek ayrı alan), `DURATION`; eski `OPTIONS` geriye uyumlu |
 | `act_poll_end` | — |
 | `act_set_var` | `VAR`, `VALUE` |
 | `act_change_var` | `VAR`, `AMOUNT` |
@@ -603,7 +1188,17 @@ ayrıştırılır (virgül → nokta). Checkbox değerleri `"TRUE"`/`"FALSE"`.
 | `act_print_code` | `CODE` (çok satırlı) |
 | `act_if` | input `CONDITION`; statement `DO`, `ELSE` |
 | `act_repeat` | `TIMES`; statement `DO` |
-| `act_random_branch` | statements `A`, `B` |
+| `act_random_branch` | `PCT0..n`, statements `DO0..n`, `extraState.branchCount` (varsayılan 2; oranlar 100'e normalize edilir) |
+| `act_call_function` | `FUNC`, `ARGS` (virgülle ayrılmış) |
+| `act_game_command` | `NAME`, `ARGS` (JSON veya `key=value` çiftleri) |
+| `act_ai_generate` | `PROMPT`, `SYSTEM` (isteğe bağlı sistem istemi), `SAVE` | AI açık olmalı; yanıt `bot.vars`'a |
+| `act_canvas_draw` | `SHAPE`, `X`, `Y`, `WIDTH`, `HEIGHT`, `SIZE`, `COLOR`, `TEXT` | piksel koordinatları |
+| `act_canvas_clear` | — | kaplama tuvalini temizler |
+| `act_dict_set` | `DICT`, `KEY`, `VALUE` |
+| `act_dict_default` | `DICT`, `KEY`, `VALUE` |
+| `act_dict_change` | `DICT`, `KEY`, `AMOUNT` |
+| `act_dict_delete` | `DICT`, `KEY` |
+| `act_dict_clear` | `DICT` |
 
 **Kural:** Yeni bir blok eklemek = `compiler.py` + `blocks.js` + `i18n.js` +
 `blockCatalog` aynı anda güncellenir. İsimler yukarıdakiyle aynı olmalı.
@@ -620,12 +1215,21 @@ tanımlı herhangi bir değişken adı.
   `message count is every N`, `random chance is N%`, `N messages in M seconds`,
   `first message`, `message length is between A and B`,
   `variable "x" is > N`, `and`/`or`/`not`, `always`.
+* Yeni koşullar: `game event "name" [from "user"]` (oyun köprüsü),
+  `I say "phrase"` (mikrofon), `viewers at least/at most/more than/less than/
+  exactly N`, `someone subscribes [at tier N]`,
+  `a raid arrives [with at least N viewers]`,
+  `someone cheers [at least N bits]`, `message is unique`,
+  `emoji count at least N`, `message feels "negative"`, `ai judges "..."`,
+  `ai says no to "..."`.
 * Başlık niteleyicileri: `only once`, `at most once every N seconds`
   (global cooldown), `once per user every N seconds`.
 * Eylemler blok kataloğundaki karşılıklarıyla aynı adları kullanır
   (`send chat`, `reply`, `ban the author`, `timeout the author for N seconds`,
   `play media`, `show alert`, `show text`, `show image`, `switch scene`,
-  `set variable`, `start giveaway`, `start poll`, `wait N seconds`, ...).
+  `set variable`, `start giveaway`, `start poll`, `wait N seconds`,
+  `send game "name" with "args"`, `ask ai "..." saving result in "var"`,
+  `clear canvas`, ...).
 * Yapılar: `repeat N times:` + girinti; `if <koşul>:` / `else:`.
 * Yorum `#`. Metinler çift tırnak. Hata → `line` alanlı `Issue`; UI
   `issue.dsl_<code>` çevirisiyle gösterir.
@@ -855,3 +1459,10 @@ node --check studio_ui/js/i18n.js
 4. Kullanıcıya her zaman Türkçe özet ver; kod/commit mesajları İngilizce olabilir.
 5. Commit/push yalnızca kullanıcı isterse. Commit mesajı sonuna:
    `Co-Authored-By: Claude Code <noreply@anthropic.com>`
+6. **Her oturumun sonunda `session-report.txt` güncellenmelidir.** Dosya
+   kullanıcının okuyacağı Türkçe bir özet içerir: o oturumda yapılanlar,
+   DougDougAnalysis.txt sonundaki 5 fazın (game bridge, speech-to-text,
+   EventSub, profiles/text, AI/canvas) o anki durumu, doğrulama sonuçları
+   (test sayısı, build) ve dosyanın sonunda güncel **genel değerlendirme /
+   öneriler** bölümü. Önceki oturumun bilgilerini silmek yerine tarih atarak
+   yeni bölüm ekle; en üstte "Son güncelleme" satırını değiştir.

@@ -68,7 +68,14 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = prepare_data_dir(
         Path(args.data_dir).expanduser() if args.data_dir else default_data_dir()
     )
+    # pythonnet picks the .NET Framework loader on Windows by default, which
+    # fails for the bundled Python.Runtime.dll on modern Python builds.  The
+    # CoreCLR loader works both in the virtualenv and in the frozen app, but it
+    # needs a runtime config that also exposes System.Windows.Forms to
+    # pywebview's WinForms backend.
+    _configure_dotnet(data_dir)
     _install_crash_logging(data_dir)
+    _startup_marker(data_dir, "main: crash logging installed")
     assets = studio_assets_dir()
     if not (assets / "index.html").is_file():
         _fatal("The Studio interface files are missing.\n"
@@ -77,15 +84,92 @@ def main(argv: list[str] | None = None) -> int:
 
     use_native = not (args.browser or args.no_window)
     if use_native:
+        _startup_marker(data_dir, "main: importing pywebview")
         try:
             import webview  # noqa: F401
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+
+            detail = traceback.format_exc()
+            _startup_marker(
+                data_dir,
+                f"main: pywebview import failed: {exc!r}\n{detail}",
+            )
             log.warning("pywebview is not installed; using the browser instead")
             use_native = False
+        _startup_marker(data_dir, f"main: pywebview import finished "
+                                  f"(use_native={use_native})")
 
     if use_native:
         return _run_native(args, data_dir, assets)
+    _startup_marker(data_dir, "main: browser mode")
     return _run_browser(args, data_dir, assets)
+
+
+def _configure_dotnet(data_dir: Path) -> None:
+    """Point pythonnet at CoreCLR with the Windows Desktop framework.
+
+    The default CoreCLR config only references ``Microsoft.NETCore.App``, which
+    does not contain ``System.Windows.Forms``; pywebview's WinForms backend
+    therefore fails with ``FileNotFoundException``.  A tiny runtimeconfig that
+    asks for ``Microsoft.WindowsDesktop.App`` fixes it.  If no desktop runtime
+    is installed the native window fails later and the app falls back to an
+    Edge/Chrome app window, so this is best-effort.
+    """
+    if sys.platform != "win32" or os.environ.get("PYTHONNET_RUNTIME"):
+        return
+    os.environ["PYTHONNET_RUNTIME"] = "coreclr"
+    config_dir = data_dir / ".dotnet"
+    try:
+        config_dir.mkdir(parents=True, exist_ok=True)
+        config = config_dir / "runtimeconfig.json"
+        if not config.is_file() or config.stat().st_size == 0:
+            config.write_text(
+                "{\n"
+                '  "runtimeOptions": {\n'
+                '    "tfm": "net8.0",\n'
+                '    "framework": {\n'
+                '      "name": "Microsoft.WindowsDesktop.App",\n'
+                '      "version": "8.0.0"\n'
+                "    },\n"
+                '    "rollForward": "LatestMajor"\n'
+                "  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+        os.environ["PYTHONNET_CORECLR_RUNTIME_CONFIG"] = str(config)
+    except OSError:
+        log.debug("Could not write the .NET runtime config", exc_info=True)
+
+
+def _startup_marker(data_dir: Path, text: str) -> None:
+    """Append a diagnostic stage line the user can send when the window is blank."""
+    candidates = []
+    try:
+        candidates.append(data_dir / "logs" / "startup-error.log")
+    except Exception:  # noqa: BLE001
+        pass
+    # If the data folder is not writable (often the case for an unsigned build
+    # under an antivirus "protected folders" rule) still leave a trace the user
+    # can find: next to the executable and in the temp folder.
+    try:
+        candidates.append(Path(sys.executable).resolve().parent / "startup-error.log")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import tempfile
+
+        candidates.append(Path(tempfile.gettempdir()) / "itc-studio-startup.log")
+    except Exception:  # noqa: BLE001
+        pass
+    for path in candidates:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(f"[startup] {text}\n")
+            return
+        except OSError:
+            continue
 
 
 # ---------------------------------------------------------------------------
@@ -132,6 +216,7 @@ class _Session:
 
     async def _serve(self, data_dir: Path, assets: Path, host: str,
                      port: int) -> None:
+        _startup_marker(data_dir, "_serve: building StudioRuntime")
         runtime = StudioRuntime(data_dir)
         server = StudioServer(runtime, assets)
         await runtime.start()
@@ -161,16 +246,20 @@ class _Session:
 def _run_native(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
     import webview  # imported here so browser mode has no dependency
 
+    _startup_marker(data_dir, "_run_native: starting server")
     os.environ["ITC_NATIVE_WINDOW"] = "1"
     session = _Session()
     session.start(data_dir, assets, args.host, args.port)
     if not session.wait_ready():
+        _startup_marker(data_dir, "_run_native: server did not become ready")
         _fatal("The Studio could not start.\n" + (session.error or
                "The local server did not respond in time."))
         session.close()
         return 1
+    _startup_marker(data_dir, f"_run_native: server ready at {session.url}")
 
     try:
+        _startup_marker(data_dir, "_run_native: creating window")
         window = webview.create_window(
             "InteractiveTwitchChat Studio",
             session.url,
@@ -190,28 +279,32 @@ def _run_native(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
 
         # Keep the webview profile inside the app data folder instead of relying
         # on a writable temp location (a common failure on locked-down machines).
-        storage = default_data_dir() / "webview"
+        storage = data_dir / "webview"
         try:
             storage.mkdir(parents=True, exist_ok=True)
         except OSError:
             storage = None
 
+        _startup_marker(data_dir, "_run_native: calling webview.start")
         if storage is not None:
             webview.start(storage_path=str(storage))
         else:
             webview.start()
+        _startup_marker(data_dir, "_run_native: webview.start returned")
     except Exception as exc:  # noqa: BLE001
+        _startup_marker(data_dir, f"_run_native: native failed: {exc!r}")
         log.exception("Native window failed: %s", exc)
-        return _browser_fallback(session, args)
+        return _browser_fallback(session, args, data_dir)
     finally:
         session.close()
     return 0
 
 
-def _browser_fallback(session: "_Session", args: argparse.Namespace) -> int:
+def _browser_fallback(session: "_Session", args: argparse.Namespace,
+                      data_dir: Path) -> int:
     """Open the already-running Studio in a browser if the native window fails."""
     log.warning("Falling back to a browser window for %s", session.url)
-    process = _open_app_window(session.url) if not args.no_browser else None
+    process = _open_app_window(session.url, data_dir) if not args.no_browser else None
     if process is None and not args.no_browser:
         _open_system_browser(session.url)
     try:
@@ -264,7 +357,7 @@ def _run_browser(args: argparse.Namespace, data_dir: Path, assets: Path) -> int:
 
     process: subprocess.Popen[Any] | None = None
     if not args.no_browser:
-        process = _open_app_window(session.url)
+        process = _open_app_window(session.url, data_dir)
         if process is None:
             _open_system_browser(session.url)
 
@@ -299,12 +392,16 @@ def _find_chromium() -> str | None:
     return None
 
 
-def _open_app_window(url: str) -> "subprocess.Popen[Any] | None":
+def _open_app_window(url: str,
+                     data_dir: Path | None = None
+                     ) -> "subprocess.Popen[Any] | None":
     """Open ``url`` in a chromeless browser window and return its process."""
     executable = _find_chromium()
     if not executable:
         return None
-    profile = default_data_dir() / "browser-profile"
+    # Keep the profile next to the Studio data, which we know is writable.
+    # A profile under a protected AppData folder makes Edge exit immediately.
+    profile = (data_dir or default_data_dir()) / "browser-profile"
     try:
         profile.mkdir(parents=True, exist_ok=True)
         return subprocess.Popen(

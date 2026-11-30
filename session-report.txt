@@ -1,0 +1,299 @@
+================================================================================
+INTERACTIVETWITCHCHAT — OTURUM RAPORU
+Son güncelleme: 2026-11-30
+Bu dosya her oturum sonunda güncellenir (bkz. HANDOFF.md §11, madde 6).
+================================================================================
+
+
+1) BU OTURUMDA YAPILANLAR (ÖZET)
+--------------------------------------------------------------------------------
+• Derleme sorunu giderildi: build_exe.bat artık eski dist klasörünü ve zip'i
+  önce siliyor, PyInstaller'ı --clean ile çalıştırıyor ve sonunda klasördeki
+  .exe ile zip'in tarihini yazdırıyor. Eski sürümün "güncellenmemiş" görünmesi
+  bu yüzden oluyordu.
+  → Bu oturumda yeniden derlendi:
+    dist\InteractiveTwitchChat\InteractiveTwitchChat.exe  [29.11.2026 13:31]
+    dist\InteractiveTwitchChat.zip                        [29.11.2026 13:31]
+• Studio arayüzüne "Examples" (Örnekler) sekmesi eklendi: 55 hazır şablon,
+  kategori renkleri, arama, akordeon (başlığa tıklayınca detay), renkli kod,
+  "Kod editöründe kullan" ve "Kopyala" düğmeleri.
+• Help (Yardım) sayfasındaki her blok kartı artık tıklanabilir. Yeni sekme
+  açmadan popup gösteriyor: ne yapar, programda nerede durur (görsel şema),
+  ne zaman kullanılır, nelere dikkat edilir ve "Editörde dene".
+• Control > if/else bloğuna sağ tık menüsü eklendi:
+  "else ekle/kaldır", "else-if ekle/kaldır". Durum kaydedilip geri yükleniyor
+  (saveExtraState/loadExtraState), iç içe eylem blokları korunuyor.
+• TTS: Ayarlar > Seslendirme bölümüne "Konuşma motoru" seçimi eklendi
+  (auto / sapi / onecore). Türkçe sesler (ör. Tolga) için onecore seçilebilir;
+  auto önce klasik sesleri dener, olmazsa modern motoru dener. PowerShell
+  penceresi artık görünmeden çalışacak şekilde ayarlı.
+• Dashboard (Panel) olay akışı artık yalnızca sohbeti değil, botun yaptığı
+  sistem/moderasyon eylemlerini de gösteriyor: ban, timeout, silme, shoutout
+  vb. ("moderation" olayı; eylem, kullanıcı, süre ve neden bilgisiyle).
+• Blok içindeki yazı düzenlenirken metnin soluk/çift görünmesi düzeltildi:
+  düzenleme sırasında eski SVG etiketi gizleniyor, giriş alanı opak ve
+  okunaklı bir yüzeye alınıyor.
+• Dökümantasyon (docs/) iyileştirildi: örnek kodlar artık renkli
+  (yorum, metin, yer tutucu, sayı, anahtar kelime), Örnekler sekmesinin nasıl
+  kullanıldığı anlatıldı.
+
+
+2) DOUGDOUGANALYSIS.TXT SONUNDAKİ 5 FAZIN DURUMU
+--------------------------------------------------------------------------------
+Aşağıdaki beş fazın tamamı kodda mevcuttur, birim testleri vardır ve
+derleyici/DSL tarafından kabul edilir.
+
+FAZ 1 — Game bridge (oyun köprüsü) .................... TAMAM
+  • itc/bridges/ paketi: 127.0.0.1'e bağlı asyncio WebSocket sunucusu,
+    oturum başına token doğrulaması, JSON olay/komut şeması, zaman aşımı
+    için BridgeError.
+  • Bloklar: cond_event_game (oyun olayı), act_game_command (oyuna komut).
+  • DSL: when game event "adi" [from "kullanici"],
+         send game "adi" with "argumanlar".
+  • Testler: tests/test_bridge.py.
+
+FAZ 2 — Speech-to-text (konuşma → metin) .............. TAMAM
+  • itc/speech.py: faster-whisper varsa onu, yoksa Windows SAPI'yi kullanır;
+    tembel içe aktarma sayesinde bağımlılık yokken de uygulama açılır.
+  • Tanınan cümleler sohbetle aynı kural hattına source="speech" olarak gider.
+  • Blok: cond_said_word. DSL: when I say "kelime".
+  • Ayarlar: speech.enabled / model / device / language / source.
+  • Testler: tests/test_speech.py.
+
+FAZ 3 — Twitch EventSub .............................. TAMAM
+  • itc/twitch_events.py: channel.follow, subscribe, cheer, raid,
+    stream.online/offline; Helix'ten izleyici sayısı (viewer_count).
+  • Bloklar: cond_viewer_count, cond_on_sub, cond_on_raid, cond_on_cheer.
+  • DSL: when viewers at least N, when someone subscribes,
+         when a raid arrives [with at least N viewers],
+         when someone cheers [at least N bits].
+  • EventSub kapalıyken mevcut sohbet davranışı bozulmaz.
+  • Testler: tests/test_twitch_events.py.
+
+FAZ 4 — Kalıcı profiller ve metin yardımcıları ....... TAMAM
+  • itc/profiles.py: veri klasöründe SQLite; ekle/get/top/sıfırla ve eski
+    bellek içi sözlüklerden geçiş yolu.
+  • itc/text.py: normalizasyon, benzersiz mesaj kontrolü, emoji sayacı,
+    basit duygu (olumlu/olumsuz/nötr) kelime listeleri.
+  • Bloklar: cond_unique_message, cond_emoji_count, cond_sentiment.
+  • DSL: when message is unique, when emoji count at least N,
+         when message feels "negative".
+  • Testler: tests/test_profiles.py, tests/test_text.py.
+
+FAZ 5 — AI ve canvas ................................. TAMAM
+  • itc/ai.py: sağlayıcıdan bağımsız (OpenAI / Anthropic / Ollama);
+    ayarlar config.yaml dışında/uygun alanlarda tutulur.
+  • Bloklar: act_ai_generate, cond_ai_judge.
+  • DSL: ask ai "..." saving result in "reply", ai judges "soru".
+  • Canvas: kaplamaya çizim olayı; act_canvas_draw / act_canvas_clear.
+  • Testler: tests/test_ai.py, tests/test_canvas.py.
+
+Not: Fazlar bu oturumdan önce yazılmıştı ancak bu oturumda tekrar doğrulandı;
+dosyalar (itc/ai.py, itc/speech.py, itc/twitch_events.py, itc/profiles.py,
+itc/text.py, itc/bridges/) ve testleri yerinde. Phase 1–3'ün "yok" görünmesinin
+nedeni, önceki raporda yalnızca 4–5'in anlatılmış olmasıydı; kodda eksik
+değillerdi.
+
+
+3) DOĞRULAMA SONUÇLARI
+--------------------------------------------------------------------------------
+• Python testleri: 191 test, tamamı geçti
+  (.venv/Scripts/python.exe -m unittest discover -s tests -q → OK).
+• JavaScript sözdizimi: app.js, examples.js, i18n.js, docs/docs.js → node --check OK.
+• Examples sayfası başsız tarayıcıda (headless Edge) oluşturuldu:
+  55 şablon göründü, kod renklendirmesi üretildi (tok-* sınıfları).
+• Help sayfası: 76 blok kartı, hepsi role="button" ve "detay" işaretli.
+• 55 örneğin tamamı gerçek DSL derleyicisi ile doğrulandı (hata: 0).
+• Donmuş .exe (dist) başsız modda çalıştırıldı:
+  ana sayfa, /js/examples.js ve /docs/ 200 yanıtı verdi; /api/state OK.
+• Zip içinde yeni examples.js var; içindeki .exe tarihi 29.11.2026 13:31.
+
+
+4) GENEL DEĞERLENDİRME VE ÖNERİLER (Türkçe)
+--------------------------------------------------------------------------------
+Uygulama şu anda işlevsel olarak olgun: blok editörü + basit dil + panel +
+medya + dökümantasyon + yardım + örnekler + 5 fazın tamamı çalışıyor ve
+paketlenmiş .exe açılıyor. Yine de "son hâline kavuşmadan" önce şunlar
+değerlendirilebilir:
+
+A. Eksik / zayıf noktalar
+   1. Gerçek Twitch ve OBS bağlantıları bu makinede canlı hesapla test
+      edilemedi. Yayın öncesi gerçek bir kanalda 15-20 dakikalık bir duman
+      testi yapılmalı (chat, EventSub, OBS sahne değiştirme, TTS).
+   2. EventSub için Twitch uygulamasında scope/abonelik izinleri ve yeniden
+      bağlanma davranışı belgelenmeli; token yenileme akışı sade bir dille
+      dökümana eklenebilir.
+   3. AI sağlayıcı anahtarları için arayüzde "bağlantıyı test et" düğmesi yok;
+      yanlış anahtar ancak kural çalışınca anlaşılıyor.
+   4. Örnek şablonların bir kısmı moderasyon/ban gibi gerçek izleyiciye etki
+      eden eylemler içeriyor; panelde "kuru çalışma" (dry-run) uyarısı daha
+      görünür olabilir.
+
+B. Geliştirme önerileri
+   1. Örnekler sekmesine kategori filtresi (çipler) ve "sık kullanılanlar"
+      eklemek; 55 şablon büyüdükçe arama tek başına yetersiz kalabilir.
+   2. Help popup'ından "bu bloğu editöre ekle" zaten var; buna "bu bloğu
+      kullanan bir örnek aç" bağlantısı eklenebilir.
+   3. Panel olay akışına filtre (chat / moderasyon / medya / hata) ve
+      duraklat düğmesi; yoğun yayında akış hızlı akıyor.
+   4. Profil/SQLite verisi için Ayarlar'da "veriyi dışa aktar / sıfırla"
+      düğmesi; yayıncılar için yedekleme önemli.
+   5. Canvas tabanlı mini oyunlar (yılan, bingo) için hazır örnek şablonlar
+      ve overlay tarafında performans sınırı (çizim/saniye) belgesi.
+   6. Çoklu dil: şu an arayüz EN/TR. Dökümantasyon ve örneklerin TR çevirisi
+      tam; ileride Almanca/İspanyolca için i18n yapısı hazır.
+   7. Paketleme: zip boyutu ~18 MB, onedir doğru seçim. Kod imzalama
+      (Authenticode) yoksa Windows SmartScreen uyarısı çıkabilir; dağıtımdan
+      önce imzalama veya kullanıcıya "Daha fazla bilgi → Yine de çalıştır"
+      notu eklenmeli.
+   8. Otomatik güncelleme yok; sürüm kontrolü için basit bir "yeni sürüm var"
+      bildirimi (isteğe bağlı, internet varken) düşünülebilir.
+
+C. Son hâl öncesi önerilen sıra
+   1) Gerçek kanalda canlı duman testi → 2) AI anahtar testi + EventSub
+   belgeleri → 3) Panel filtreleri ve veri yedekleme → 4) imzalama/paketleme
+   notları. Bunlar tamamlandığında proje yayıncıya verilebilir durumda olur.
+
+
+================================================================================
+5) 2026-11-29 OTURUMU — TALEPLER, TAMAMLANANLAR VE SON DURUM
+================================================================================
+
+A. Bu oturumda kapatılan maddeler
+   1. .exe "Unable to open database" hatası:
+      • ProfileStore bozuk/kilitli SQLite'ta bellek içi veritabanına düşüyor;
+        durum /api/state içinde app.profilesPersistent ve app.profilesError
+        olarak görünüyor.
+      • prepare_data_dir yazılamayan klasörde (ör. Program Files) otomatik
+        olarak %APPDATA%/InteractiveTwitchChat'e geçiyor; uygulama açılmadan
+        çökmüyor. tests/test_paths.py ile doğrulandı.
+   2. Antivirüs/SmartScreen uyarısı:
+      • Exe'ye gerçek şirket/ürün/sürüm bilgisi eklendi
+        (assets/version_info.txt, sürüm 1.0.0.0).
+      • Dökümantasyona Authenticode/signtool ile imzalama ve "Daha fazla bilgi
+        → Yine de çalıştır" notu eklendi. Kod imzası sertifikası olmadan
+        uyarının tamamen kalkmayacağı açıkça yazıldı.
+   3. Examples: her kartta Code ve Block view birlikte var; blok görünümü
+      girintiden renkli blok çipleri üretiyor.
+   4. 10'dan fazla gelişmiş, çok bloklu örnek eklendi. Toplam şablon 55 → 70.
+      Yeni örnekler: puan dükkânı, HTTP skor tabelası, OBS yönetmeni, hype
+      treni, çekiliş, moderasyon merdiveni, AI yardımcı sunucu, fonksiyonlu
+      karşılama, kilometre taşları, akıllı filtreler, canvas çizimi, ham OBS
+      isteği, sözlük bakımı + Python, and/or/not kombinasyonu, ağırlıklı ödül.
+   5. Gelişmiş blokların örnekleri: canvas draw/clear, OBS request, stop obs,
+      run code, dict delete/clear, ağırlıklı random branch ve when always
+      artık en az bir örnekte görünüyor. Katalogdaki tüm koşul/eylem blokları
+      kapsandı.
+   6. if/else hatası: else kaldırılınca SVG etiketi de kalkıyor; tekrar
+      eklenince tek "else" yazısı kalıyor (saveExtraState/loadExtraState ve
+      rebuildIf düzeltmesi).
+   7. Random "do otherwise" yüzde tabanlı oldu: varsayılan iki dal %50/%50,
+      PCT alanları düzenlenebilir, dal ekle/kaldır var, toplam 100 değilse
+      normalize edilir (20/30 → %40/%60). DSL karşılığı: random branch: ve
+      girintili 70%: / 30%: dalları.
+   8. Dökümantasyona oyun entegrasyonu (game bridge) Minecraft örnekleriyle
+      anlatıldı; durum/olay/komut akışı ve token güvenliği yazıldı.
+   9. start poll ve benzeri bloklarda her seçenek ayrı alan (OPTION0..OPTION7);
+      tek "A | B" alanı kaldırıldı, eski kayıtlar geriye uyumlu okunuyor.
+  10. AI blokları sadeleştirildi: sabit olumlu/olumsuz/tehdit komutları yerine
+      tek, özelleştirilebilir cond_ai_judge (PROMPT, EXPECT, OPTIONS).
+      Örnek kullanım: "ai judges \"kullanıcının mesajı: ...\" is \"evet\"".
+      Sol tarafta AI kategorisi açıldı; AI kullanan tüm bloklar oraya taşındı.
+  11. Rapor sonundaki önerilerden sürüm kontrolü hariç olanlar uygulandı:
+      profil kalıcılığı/SQLite, metin yardımcıları, oyun köprüsü, konuşma,
+      EventSub, AI ve canvas blokları; ilgili testler eklendi.
+      (Sürüm kontrolü/otomatik güncelleme bilinçli olarak yapılmadı.)
+  12. Kaplama konumu bloklarına "Custom" seçeneği eklendi; seçilince X/Y
+      alanları görünür. Değer custom:<x>,<y> olarak üretilir ve overlay
+      tarafında %0–100 aralığına kırpılarak konumlandırılır.
+  13. AI ajanı: yalnızca AI bağlıyken sağ altta baloncuk görünür; tıklayınca
+      sohbet kutusu açılır. Ajan, Code sekmesi için kod ve Block sekmesi için
+      gerçek Blockly blokları üretebiliyor (POST /api/agent). Yanıt bozuksa
+      EN/TR hata satırı gösteriliyor.
+  14. AI doğrulaması: AI etkin/bağlı değilken AI bloğu kullanan kural
+      "dsl_ai_not_configured" / "ai_not_configured" ile geçersiz sayılıyor;
+      "No existing AI" mesajı gösteriliyor, diğer kurallar derlenmeye devam
+      ediyor.
+
+B. Bu oturumun son doğrulaması
+   • Python: 212 test, tamamı OK
+     (.venv/Scripts/python.exe -m unittest discover -s tests).
+   • DSL: test_studio_dsl 24 test OK; ağırlıklı dal ve eksik dal hataları
+     ayrıca test edildi.
+   • Örnekler: 70 şablonun tamamı AI etkin botla compile_dsl'den hatasız
+     geçti. AI etkin değilken yalnızca AI örnekleri beklenen şekilde
+     "No existing AI" veriyor.
+   • JavaScript: tüm studio_ui/js/*.js dosyaları node --check ile temiz.
+   • Donmuş exe yeniden derlendi (onedir + zip):
+     dist/InteractiveTwitchChat/InteractiveTwitchChat.exe  [29.11.2026 20:25]
+     dist/InteractiveTwitchChat.zip                        [29.11.2026 20:25]
+     Exe --no-window --no-browser --port 8804 ile açıldı; /api/state OK,
+     /js/examples.js 70 örnek sundu, sürüm kaynağı 1.0.0.0.
+
+C. Genel değerlendirme (Türkçe)
+   Uygulama artık kullanıcı taleplerinin tamamını karşılıyor: exe açılıyor,
+   veri klasörü sorunu güvenli biçimde ele alınıyor, örnekler kod ve blok
+   görünümüyle 70 şablona çıktı, her blok en az bir akışta görünüyor,
+   if/else ve yüzde tabanlı rastgele blok davranışı düzeltildi, AI tek ve
+   özelleştirilebilir bir yapıya taşındı, AI bağlı değilken kurallar doğru
+   şekilde geçersiz sayılıyor ve sağ alttaki ajan yalnızca AI bağlıyken
+   çalışıyor. Testler ve donmuş exe doğrulaması temiz.
+
+   Kalan riskler: gerçek Twitch/OBS hesabıyla canlı duman testi bu makinede
+   yapılamadı; Authenticode imzası olmadığı için SmartScreen/antivirüs
+   uyarısı bazı makinelerde sürebilir. Dağıtımdan önce gerçek kanalda kısa
+   bir test ve mümkünse kod imzalama önerilir.
+
+================================================================================
+
+================================================================================
+INTERACTIVETWITCHCHAT — OTURUM RAPORU (2026-11-30, son tur)
+================================================================================
+
+A. Bu oturumda yapılanlar
+   • Exe'nin pencere açmama sorunu kökten çözüldü. Neden, pywebview 6.2.1'in
+     bu makinedeki .NET 10 masaüstü çalışma zamanıyla uyumsuzluğuydu:
+       - `from Microsoft.Win32 import SystemEvents` CoreCLR'da yüklenmiyordu,
+       - `OpenFolderDialog` sınıfı, .NET 10'da kaldırılan
+         `FileDialogNative+IFileDialog` tipini import sırasında arıyordu.
+     pywebview'in düzeltmeyi içeren upstream sürümü `vendor/` altında wheel
+     olarak sabitlendi; `requirements.txt` ve `build_exe.bat` buna göre
+     güncellendi. .NET runtimeconfig ayarı (`_configure_dotnet`) korundu.
+   • Donmuş exe yeniden derlendi ve native penceresi doğrulandı:
+     `MainWindowTitle = InteractiveTwitchChat Studio`.
+   • Uçtan uca testler (donmuş exe üzerinde):
+       - 224 Python testi OK, tüm JS dosyaları `node --check` temiz.
+       - OBS: şifre Ayarlar'dan kaydedilip test edildi →
+         `{"ok": true, "scene": "Sahne"}`.
+       - Overlay: görsel/metin testi ve SSE olay akışı çalıştı.
+       - Simülasyon: `ada` kullanıcısından mesaj gönderildi; kural ateşledi,
+         yanıt `@ada Hi ada, you said hello world friends` ({name}/{args}).
+       - 75 örnek ve yeni 5 "Ultimate" örnek yüklendi.
+       - Docs (Minecraft, argümanlar, test paneli, OBS) kaynakta ve exe
+         içinde birebir aynı.
+   • Disk temizliği: `.tmp/`, `.tmp-data/`, `build/`, `itc_probe_dir/`,
+     `itc_pyz.pyz`, tüm `__pycache__`/`.pytest_cache` silindi.
+     `.tmp-data/` artık `.gitignore` içinde.
+   • `dist/InteractiveTwitchChat.zip` yeniden üretildi (19 MB).
+   • HANDOFF.md §2.16b sonuçlarla güncellendi.
+
+B. DougDougAnalysis 5 fazının durumu
+   • Game bridge: hazır ve testli (WebSocket + token).
+   • Speech-to-text: hazır (tests/test_speech.py).
+   • EventSub: hazır (tests/test_twitch_events.py).
+   • Profiles/text: hazır (SQLite profiller, metin yardımcıları).
+   • AI/canvas: hazır (AI blokları, ajan, canvas blokları).
+
+C. Genel değerlendirme (Türkçe)
+   Uygulama artık son hâline geldi: normal `dist` exe'si gerçek bir masaüstü
+   penceresi açıyor, Studio paneli üzerinden OBS bağlantısı kurulup
+   test edilebiliyor, kaplama fotoğraf/uyarı/metin ile yayın açmadan
+   doğrulanabiliyor, simülasyonda başka bir izleyici adına mesaj gönderip
+   kurallar test edilebiliyor. Komut argümanları ({args}, {arg1}...),
+   gerçek Block View, kod/blok editörüne örnek ekleme ve 75 hazır şablon
+   çalışıyor; testler ve JS sözdizimi temiz.
+
+   Kalan tek risk: gerçek Twitch hesabı/token ile canlı yayın testi bu
+   makinede yapılamadı; OBS ve yerel akışlar doğrulandı. Yayına geçmeden
+   önce kısa bir canlı test ve tercihen kod imzalama önerilir.
+================================================================================
